@@ -2,6 +2,8 @@
 
 > **"DontPanik — otherwise I call you."**
 
+![DontPanik Display](assets/dontpanik_display.jpg)
+
 A standalone ESP32-based situational awareness device that detects nearby Bluetooth, WiFi, and drone signals — and tells you about them on a crisp color display before you even notice.
 
 Built for hikers, runners, and anyone who wants to know *what's around them* — without pulling out their phone.
