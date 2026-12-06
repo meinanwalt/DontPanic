@@ -6,6 +6,7 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <NimBLEDevice.h>
+#include <esp_heap_caps.h>
 #include <WiFi.h>
 #include <esp_wifi.h>  // Für Promiscuous Mode (DJI Remote-ID Detection)
 #include <esp_sleep.h> // Deep Sleep
@@ -24,9 +25,13 @@ struct DeviceEntry;
 #define DEBUG_SERIAL 0 // set 1 to enable serial debug prints (adds a lot of flash usage)
 
 // ================== Versionierung ==================
-#define FIRMWARE_VERSION "v1.2.0"
+#define FIRMWARE_VERSION "v1.3.1"
 #define FIRMWARE_DATE "2026-12-02"
 #define FIRMWARE_AUTHOR "Pille & Peter"
+
+// Version-Anzeige Timer (globale Variablen)
+uint32_t gVersionShownAt = 0;
+bool gVersionVisible = false;
 
 // ================== LD1020 Konfiguration =================
 // HINWEIS: GPIO15 ist hier für das Display-CS belegt (fest verdrahtet) und kann nicht gleichzeitig Radar-Pin sein.
@@ -2516,6 +2521,91 @@ static String detectAndroidLabel(const NimBLEAdvertisedDevice* adv, uint16_t com
         }
       }
 
+      // ---- Samsung SmartTag / SmartTag+ Detection ----
+      // Samsung SmartTag: Company ID 0x0075 + Service Data oder GAP-Name
+      if (companyId == 0x0075 || ouiManufacturer == "Samsung") {
+        String gapLower = gapName;
+        gapLower.toLowerCase();
+        if (gapLower.indexOf("smarttag") >= 0 || gapLower.indexOf("smart tag") >= 0 ||
+            gapLower.indexOf("galaxy tag") >= 0 || gapLower.indexOf("smartthings") >= 0) {
+          return "Samsung SmartTag";
+        }
+        // Samsung SmartTag+ (UWB) — Service UUID 0xFD5D oder ähnliches Pattern
+        std::vector<uint8_t> sTagPayload = adv->getPayload();
+        for (size_t i = 0; i + 3 < sTagPayload.size(); ++i) {
+          if (sTagPayload[i] == 0x16 && sTagPayload[i+1] == 0x5D && sTagPayload[i+2] == 0xFD) {
+            return "Samsung SmartTag+";
+          }
+        }
+        // Samsung SmartTag über Manufacturer Data Pattern (0x0075 + spezifische Bytes)
+        for (size_t i = 0; i + 4 < sTagPayload.size(); ++i) {
+          if (sTagPayload[i] == 0xFF && sTagPayload[i+1] == 0x75 && sTagPayload[i+2] == 0x00) {
+            // Samsung Manufacturer Data — prüfe auf SmartTag-Charakteristika
+            if (sTagPayload.size() > i + 6 && sTagPayload[i+3] == 0x01) {
+              return "Samsung SmartTag";
+            }
+          }
+        }
+      }
+
+      // ---- Car Key Fob Detection ----
+      // BLE Car Keys: Digital Key Service UUIDs + Manufacturer Data
+      // BMW Digital Key: Service UUID 0xFE2C oder 0xFFF5
+      // Tesla: Company ID 0x0153 + BLE Phone Key
+      // Mercedes: Company ID 0x007F + Digital Key
+      {
+        std::vector<uint8_t> carPayload = adv->getPayload();
+
+        // 1. BMW Digital Key (Service UUID 0xFFF5 oder 0xFE2C)
+        for (size_t i = 0; i + 3 < carPayload.size(); ++i) {
+          if (carPayload[i] == 0x16 && carPayload[i+1] == 0xF5 && carPayload[i+2] == 0xFF) {
+            return "BMW Car Key";
+          }
+          if (carPayload[i] == 0x16 && carPayload[i+1] == 0x2C && carPayload[i+2] == 0xFE) {
+            // FE2C ist auch Google Fast Pair — nur wenn nicht Samsung/Google
+            if (companyId != 0x0075 && gapName.indexOf("Galaxy") < 0) {
+              // Prüfe auf BMW-spezifische Bytes
+              if (carPayload.size() > i + 5 && carPayload[i+3] == 0x01 && carPayload[i+4] == 0x00) {
+                return "BMW Car Key";
+              }
+            }
+          }
+        }
+
+        // 2. Tesla Phone Key (Company ID 0x0153 + BLE)
+        if (companyId == 0x0153 || ouiManufacturer == "Tesla") {
+          String gapLower = gapName;
+          gapLower.toLowerCase();
+          if (gapLower.indexOf("tesla") >= 0 || gapLower.indexOf("model") >= 0) {
+            return "Tesla Car Key";
+          }
+          // Tesla BLE Phone Key hat spezifisches Manufacturer Data Pattern
+          for (size_t i = 0; i + 4 < carPayload.size(); ++i) {
+            if (carPayload[i] == 0xFF && carPayload[i+1] == 0x53 && carPayload[i+2] == 0x01) {
+              return "Tesla Car Key";
+            }
+          }
+        }
+
+        // 3. Mercedes Digital Key (Company ID 0x007F)
+        if (companyId == 0x007F) {
+          return "Mercedes Car Key";
+        }
+
+        // 4. VW/Audi Digital Key (Company ID 0x0087 = Volkswagen Group)
+        if (companyId == 0x0087) {
+          return "VW/Audi Car Key";
+        }
+
+        // 5. Generische Car Key Erkennung über GAP-Name
+        String gapLower = gapName;
+        gapLower.toLowerCase();
+        if (gapLower.indexOf("car key") >= 0 || gapLower.indexOf("digital key") >= 0 ||
+            gapLower.indexOf("vehicle key") >= 0 || gapLower.indexOf("carkey") >= 0) {
+          return "Car Key Fob";
+        }
+      }
+
       String label = "Android Fast Pair";
       if (ouiManufacturer.length() > 0 && label.indexOf(ouiManufacturer) < 0) {
         label = ouiManufacturer + " " + label;
@@ -3955,6 +4045,14 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
     
     // 3. Kein Cache oder abgelaufen - Rate-Limiting: Nur alle 60 Sekunden pro MAC-Adresse versuchen
     static std::map<String, uint32_t> lastConnectAttempt;
+    // FIX: Unbounded growth verhindern — max 100 Einträge, älteste löschen
+    if (lastConnectAttempt.size() >= 100) {
+      auto oldest = lastConnectAttempt.begin();
+      for (auto lIt = lastConnectAttempt.begin(); lIt != lastConnectAttempt.end(); ++lIt) {
+        if (lIt->second < oldest->second) oldest = lIt;
+      }
+      lastConnectAttempt.erase(oldest);
+    }
     uint32_t now = millis();
     auto lastAttemptIt = lastConnectAttempt.find(mac);
     
@@ -4228,8 +4326,13 @@ static bool isNonAlarmLabel(const String& lRaw){
 }
 
 static String toUpperMac(const String& s){
-  String r = s;
-  r.toUpperCase();
+  // PERFORMANCE: In-Place uppercase
+  String r;
+  r.reserve(s.length() + 1);  // Pre-allocate
+  for (unsigned i = 0; i < s.length(); i++) {
+    char c = s[i];
+    r += (char)((c >= 'a' && c <= 'z') ? (c - 32) : c);  // FIX: Cast to char!
+  }
   return r;
 }
 
@@ -5486,6 +5589,32 @@ static String estimateDistanceStringFromRssi(int rssi) {
   return "-";
 }
 
+// ================== Akku-Messung =================
+// Ungefähre Spannungsmessung über ADC (GPIO 34).
+// Falls kein Spannungsteiler angeschlossen: zeigt raw-Wert als Näherung.
+#define BATTERY_ADC_PIN   34
+#define BATTERY_V_MIN     3.30f  // LiPo leer
+#define BATTERY_V_MAX     4.20f  // LiPo voll
+#define BATTERY_SAMPLES   16
+
+float readBatteryVoltage() {
+  uint32_t raw = 0;
+  for (int i = 0; i < BATTERY_SAMPLES; i++) {
+    raw += analogReadMilliVolts(BATTERY_ADC_PIN);
+  }
+  raw /= BATTERY_SAMPLES;
+  // Annahme: Spannungsteiler 2:1 (üblich bei ESP32-Boards mit Akku-Anschluss)
+  // Falls kein Teiler vorhanden: zeigt ~1.65V bei 3.3V Versorgung → als "N/A" erkennbar
+  return (raw * 2.0f) / 1000.0f;
+}
+
+int batteryPercent() {
+  float v = readBatteryVoltage();
+  if (v < 2.0f || v > 5.0f) return -1;  // unplausibel → N/A
+  int pct = (int)((v - BATTERY_V_MIN) / (BATTERY_V_MAX - BATTERY_V_MIN) * 100.0f);
+  return constrain(pct, 0, 100);
+}
+
 // Display-Update mit Geräte-Liste
 void updateDisplay(){
   uint32_t now = millis();  // Zeitstempel für Logging
@@ -5583,11 +5712,31 @@ void updateDisplay(){
       tft.setCursor((170 - w) / 2, 5);
       tft.print(modeStr);
     }
-    // Version einblenden (klein, oben rechts oder unter dem Header)
-    tft.setTextSize(1);
-    tft.setTextColor(defaultTextColor, bgColor);
-    tft.setCursor(2, 32);
-    tft.print(FIRMWARE_VERSION);
+    // Version einblenden (klein, horizontal zentriert im unteren Drittel, nur 5 Sekunden)
+    // Globale Variablen für Version-Ausblendung am Ende von updateDisplay
+    extern uint32_t gVersionShownAt;
+    extern bool gVersionVisible;
+    
+    // Version anzeigen bei Mode-Wechsel
+    if (modeStr != lastModeStr) {
+      gVersionShownAt = millis();
+      gVersionVisible = true;
+    }
+    
+    // Version NUR zeichnen wenn innerhalb der 5 Sekunden
+    if (gVersionVisible && (int32_t)(millis() - gVersionShownAt) < 5000) {
+      tft.setTextSize(1);
+      tft.setTextColor(defaultTextColor, bgColor);
+      {
+        int16_t vx1, vy1;
+        uint16_t vw, vh;
+        tft.getTextBounds(FIRMWARE_VERSION, 0, 0, &vx1, &vy1, &vw, &vh);
+        // Unteres Drittel: y = 250 (von 320), horizontal zentriert
+        tft.setCursor((170 - vw) / 2, 250);
+        tft.print(FIRMWARE_VERSION);
+      }
+    }
+    // Version-Ausblendung wird am Ende von updateDisplay erledigt
     lastModeStr = modeStr;
   }
 
@@ -5942,6 +6091,25 @@ void updateDisplay(){
 
     lastLdStr = ldStr;
   }
+  
+  // Version-Ausblendung: Nach 5 Sekunden Bereich löschen (am Ende von updateDisplay)
+  {
+    static bool versionWasVisible = false;
+    // Prüfen ob Version gerade sichtbar ist (aus dem Mode-Block)
+    // Wir verwenden einen eigenen Timer hier
+    static uint32_t versionHideAt = 0;
+    static bool versionHidePending = false;
+    
+    // Wenn Version gerade gezeichnet wurde (versionVisible aus dem Mode-Block)
+    // Hier vereinfacht: alle 500ms prüfen ob 5 Sekunden seit letztem Mode-Wechsel
+    extern uint32_t gVersionShownAt;  // wird im Mode-Block gesetzt
+    extern bool gVersionVisible;
+    
+    if (gVersionVisible && (int32_t)(millis() - gVersionShownAt) >= 5000) {
+      tft.fillRect(0, 245, 170, 15, bgColor);
+      gVersionVisible = false;
+    }
+  }
 }
 
 bool getLd1020State() {
@@ -6083,17 +6251,26 @@ void setup() {
   esp_reset_reason_t reason = esp_reset_reason();
   if (reason == ESP_RST_POWERON) {
     addLogLine("Reset-Grund: Power-On");
+    Serial.println("[RESET] Power-On");
   } else if (reason == ESP_RST_WDT) {
     addLogLine("WARNUNG: Reset durch Watchdog!");
+    Serial.println("[RESET] WATCHDOG!");
   } else if (reason == ESP_RST_BROWNOUT) {
     addLogLine("WARNUNG: Reset durch Brownout (Spannung zu niedrig)!");
+    Serial.println("[RESET] BROWNOUT! (Strom)");
   } else if (reason == ESP_RST_SW) {
     addLogLine("WARNUNG: Reset durch Software (SW_CPU_RESET)!");
+    Serial.println("[RESET] SW_CPU_RESET (Software)");
   } else if (reason == ESP_RST_PANIC) {
     addLogLine("WARNUNG: Reset durch Panic/Crash!");
+    Serial.println("[RESET] PANIC/CRASH!");
   } else {
     addLogLine("WARNUNG: Reset-Grund unbekannt: " + String((int)reason));
+    Serial.println("[RESET] Unknown: " + String((int)reason));
   }
+  Serial.printf("Free heap: %u bytes\n", ESP.getFreeHeap());
+  Serial.printf("Min free heap: %u bytes\n", ESP.getMinFreeHeap());
+  Serial.printf("Max alloc: %u bytes\n", ESP.getMaxAllocHeap());
   
   // SPI für Display initialisieren
   SPI.begin(TFT_SCLK, -1, TFT_MOSI, TFT_CS);  // SCLK, MISO (-1 = nicht verwendet), MOSI, CS
@@ -6245,7 +6422,10 @@ void loop() {
   // Heartbeat-Log alle 5 Sekunden um zu sehen ob loop() läuft
   static uint32_t lastHeartbeat = 0;
   if ((int32_t)(now - lastHeartbeat) >= 5000) {
-    addLogLine("Heartbeat: loop() läuft, now=" + String(now) + "ms");
+    uint32_t freeHeap = ESP.getFreeHeap();
+    uint32_t minHeap = ESP.getMinFreeHeap();
+    Serial.printf("[HEAP] free=%u min=%u max_alloc=%u\n", freeHeap, minHeap, ESP.getMaxAllocHeap());
+    addLogLine("Heartbeat: loop() läuft, heap=" + String(freeHeap));
     lastHeartbeat = now;
   }
   
@@ -6351,9 +6531,27 @@ void loop() {
   // BLE Scan Ergebnisse verarbeiten
   if (gScan) {
     static uint32_t lastBleProcess = 0;
-    // BLE Ergebnisse nur alle 1000ms verarbeiten, nicht in jedem Loop
-    if ((int32_t)(now - lastBleProcess) >= 1000) {
+    // PERFORMANCE (v1.3.0): Alle 200ms statt 1000ms — schnellere Erkennung
+    if ((int32_t)(now - lastBleProcess) >= 200) {
+      // Heap-Integrität prüfen VOR BLE-Verarbeitung
+      if (!heap_caps_check_integrity_all(true)) {
+        Serial.println("[HEAP] CORRUPT VOR BLE-Verarbeitung!");
+        // Nicht weiter verarbeiten — Heap ist bereits korrupt
+        gScan->clearResults();
+        lastBleProcess = now;
+        return;
+      }
+      
       NimBLEScanResults foundDevices = gScan->getResults();
+      
+      // Heap-Integrität prüfen NACH getResults()
+      if (!heap_caps_check_integrity_all(true)) {
+        Serial.println("[HEAP] CORRUPT NACH getResults()!");
+        gScan->clearResults();
+        lastBleProcess = now;
+        return;
+      }
+      
       int count = foundDevices.getCount();
       
       // Debug: Logge BLE-Status gelegentlich
@@ -6370,6 +6568,12 @@ void loop() {
           const NimBLEAdvertisedDevice* device = foundDevices.getDevice(i);
           if (device) {
             handleBleDevice(device);
+            
+            // Heap-Check nach jedem Gerät
+            if (!heap_caps_check_integrity_all(true)) {
+              Serial.printf("[HEAP] CORRUPT NACH Gerät %d/%d!\n", i, count);
+              break;
+            }
           }
         }
         // Ergebnisse löschen nach Verarbeitung
@@ -6382,6 +6586,12 @@ void loop() {
         addLogLine("WARNUNG: Zu viele BLE Ergebnisse (" + String(count) + "), lösche alle");
         gScan->clearResults();
       }
+      
+      // Heap-Integrität prüfen NACH BLE-Verarbeitung
+      if (!heap_caps_check_integrity_all(true)) {
+        Serial.println("[HEAP] CORRUPT NACH BLE-Verarbeitung!");
+      }
+      
       lastBleProcess = now;
     }
   }
@@ -6411,11 +6621,12 @@ void loop() {
   static uint32_t lastProbeCacheCleanup = 0;
   if ((int32_t)(now - lastProbeCacheCleanup) >= 300000) {  // Alle 5 Minuten
     // FIX: Tatsächlich alte Einträge löschen (Bug: vorher nur ++it ohne erase)
+    size_t probeCacheCount = gProbeRequestCache.size();  // Zählen VOR dem Löschen
     for (auto it = gProbeRequestCache.begin(); it != gProbeRequestCache.end();) {
       it = gProbeRequestCache.erase(it);
     }
     lastProbeCacheCleanup = now;
-    addLogLine("ProbeCache: geleert (" + String(gProbeRequestCache.size()) + " Einträge entfernt)");
+    addLogLine("ProbeCache: geleert (" + String(probeCacheCount) + " Einträge entfernt)");
   }
   
   // Alarm-Auto-Reset
@@ -6436,9 +6647,9 @@ void loop() {
     digitalWrite(LED_PIN, LOW);
   }
   
-  // Display-Update (alle 3000ms um Flackern zu minimieren)
+  // Display-Update (alle 500ms für schnellere Erkennung — v1.3.0)
   static uint32_t lastDisplayUpdate = 0;
-  if ((int32_t)(now - lastDisplayUpdate) >= 3000) {
+  if ((int32_t)(now - lastDisplayUpdate) >= 500) {
     updateDisplay();
     lastDisplayUpdate = now;
   }
