@@ -25,7 +25,7 @@ struct DeviceEntry;
 #define DEBUG_SERIAL 0 // set 1 to enable serial debug prints (adds a lot of flash usage)
 
 // ================== Versionierung ==================
-#define FIRMWARE_VERSION "v1.3.1"
+#define FIRMWARE_VERSION "v1.4.0"
 #define FIRMWARE_DATE "2026-12-02"
 #define FIRMWARE_AUTHOR "Pille & Peter"
 
@@ -3676,6 +3676,101 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   // Apple-Erkennung (inkl. Deep-Packet-Signatur für AirTag)
   bool isAirTagDevice = isAirTag(adv);
   
+  // ─── TRACKER-ERKENNUNG (Qwendolin Signaturen) ───
+  String trackerLabel = "";
+  
+  // Samsung SmartTag (Company ID 0x0075)
+  if (companyId == 0x0075 && manuData.length() >= 3) {
+    if ((uint8_t)manuData[2] == 0x01) {
+      trackerLabel = "Samsung SmartTag";
+    } else {
+      trackerLabel = "Samsung SmartTag+";
+    }
+  }
+  // Tile Tracker (Company ID 0x028D = 0x028D → manuData[0]=0x8D, manuData[1]=0x02)
+  else if (companyId == 0x028D && manuData.length() >= 3) {
+    uint8_t tileType = (uint8_t)manuData[2];
+    if (tileType == 0x03) {
+      trackerLabel = "Tile Tracker";
+    } else {
+      trackerLabel = "Tile";
+    }
+  }
+  // Chipolo (Company ID 0x0338)
+  else if (companyId == 0x0338) {
+    trackerLabel = "Chipolo";
+  }
+  // Eufy (Company ID 0x02A1)
+  else if (companyId == 0x02A1) {
+    trackerLabel = "Eufy Tracker";
+  }
+  // Pebblebee (Company ID 0x02A0)
+  else if (companyId == 0x02A0) {
+    trackerLabel = "Pebblebee";
+  }
+  // Apple Find My Drittanbieter (0x004C + 0x12/0x13)
+  else if (companyId == 0x004C && manuData.length() >= 3) {
+    uint8_t appleType = (uint8_t)manuData[2];
+    if (appleType == 0x12 && !isAirTagDevice) {
+      // Find My Zubehör (Chipolo, Eufy, Pebblebee mit Apple-Netzwerk)
+      trackerLabel = "FindMy Tracker";
+    } else if (appleType == 0x13) {
+      trackerLabel = "FindMy Zubehoer";
+    }
+  }
+  
+  // Tracker erkannt → sofort zurückgeben
+  if (trackerLabel.length() > 0) {
+    addLogLine("TRACKER ERKANNT: " + trackerLabel + " MAC=" + mac + " CID=0x" + String(companyId, HEX));
+    isAppleOut = (companyId == 0x004C);
+    isSuppressedOut = true;
+    return trackerLabel;
+  }
+  // ─── POLIZEI / MILITÄR BLE-ERKENNUNG ───
+  
+  // Motorola APX / MOT (Company ID 0x000F = Motorola)
+  if (companyId == 0x000F) {
+    trackerLabel = "MOTOROLA BLE";
+    addLogLine("MIL/LEO: Motorola BLE erkannt! MAC=" + mac);
+  }
+  // Motorola Solutions (0x01D3)
+  else if (companyId == 0x01D3) {
+    trackerLabel = "MOTOROLA Solutions";
+    addLogLine("MIL/LEO: Motorola Solutions! MAC=" + mac);
+  }
+  // L3Harris (Company ID 0x0427)
+  else if (companyId == 0x0427) {
+    trackerLabel = "L3HARRIS";
+    addLogLine("MIL/LEO: L3Harris erkannt! MAC=" + mac);
+  }
+  // Name-basierte Erkennung (Fallback)
+  else {
+    String devName = String(adv->getName().c_str());
+    if (devName.length() > 0) {
+      String nameUpper = devName;
+      nameUpper.toUpperCase();
+      if (nameUpper.indexOf("APX") >= 0 || nameUpper.indexOf("MOTOROLA") >= 0) {
+        trackerLabel = "MOTOROLA APX";
+        addLogLine("MIL/LEO: APX per Name erkannt! " + devName + " MAC=" + mac);
+      } else if (nameUpper.indexOf("HARRIS") >= 0 || nameUpper.indexOf("L3HARRIS") >= 0) {
+        trackerLabel = "L3HARRIS";
+        addLogLine("MIL/LEO: L3Harris per Name erkannt! " + devName + " MAC=" + mac);
+      } else if (nameUpper.indexOf("STINGRAY") >= 0 || nameUpper.indexOf("HAILSTORM") >= 0 || nameUpper.indexOf("KINGFISH") >= 0) {
+        trackerLabel = "IMSI CATCHER";
+        addLogLine("WARNING: Möglicher IMSI Catcher! " + devName + " MAC=" + mac);
+      }
+    }
+  }
+  
+  // Erkannt → sofort zurückgeben
+  if (trackerLabel.length() > 0 && trackerLabel != "Samsung SmartTag" && trackerLabel != "Samsung SmartTag+" && trackerLabel != "Tile Tracker" && trackerLabel != "Tile" && trackerLabel != "Chipolo" && trackerLabel != "Eufy Tracker" && trackerLabel != "Pebblebee" && trackerLabel != "FindMy Tracker" && trackerLabel != "FindMy Zubehoer") {
+    isSuppressedOut = true;
+    return trackerLabel;
+  }
+  // ─── ENDE POLIZEI / MILITÄR ERKENNUNG ───
+  
+  // ─── ENDE TRACKER-ERKENNUNG ───
+  
   // Versuche spezifischen Apple-Gerätetyp über Continuity-Header zu erkennen
   String appleDeviceType = detectAppleDeviceType(adv);
   const bool hasContinuity = hasAppleContinuityHeader(adv);
@@ -4338,6 +4433,9 @@ static String toUpperMac(const String& s){
 
 // ---- BLE scan callback function ----
 static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
+  // NULL-Check für adv
+  if (!adv) return;
+  
   gBleSeenTotal++;
   gBleLastActivityMs = millis();  // Aktualisiere Aktivitäts-Zeitstempel
 
@@ -4408,25 +4506,29 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
   if(isAirTagDevice) {
     // Versuche eindeutige ID aus Payload zu extrahieren
     std::vector<uint8_t> payload = adv->getPayload();
-    String airTagId = extractAirTagId(payload);
-    if(airTagId.length() > 0) {
-      deviceKey = "AIRTAG:" + airTagId;
-      // WICHTIG: Label bleibt "AirTag" (ohne ID), damit alle AirTags gruppiert werden
-      // Die ID wird nur für den Key verwendet, um MAC-Wechsel zu handhaben
-      // Da sich die ID auch ändern kann, gruppieren wir alle AirTags zusammen
-      label = "AirTag";
-      
-      // Debug: Logge extrahierte ID (nur gelegentlich)
-      static uint32_t lastAirTagIdLog = 0;
-      uint32_t now = millis();
-      if((int32_t)(now - lastAirTagIdLog) >= 30000) {  // Alle 30 Sekunden
-        addLogLine("AIRTAG ID: MAC=" + mac + " Key=" + deviceKey + " FullID=" + airTagId);
-        lastAirTagIdLog = now;
-      }
-    } else {
-      // Fallback: Nutze MAC, aber mit AirTag-Marker
+    // Payload-Grösse prüfen
+    if (payload.size() == 0 || payload.size() > 31) {
+      // Ungültiger Payload - überspringen
       deviceKey = "AIRTAG:" + mac;
-      label = "AirTag";  // Generisches Label für Gruppierung
+      label = "AirTag";
+    } else {
+      String airTagId = extractAirTagId(payload);
+      if(airTagId.length() > 0) {
+        deviceKey = "AIRTAG:" + airTagId;
+        label = "AirTag";
+        
+        // Debug: Logge extrahierte ID (nur gelegentlich)
+        static uint32_t lastAirTagIdLog = 0;
+        uint32_t now = millis();
+        if((int32_t)(now - lastAirTagIdLog) >= 30000) {  // Alle 30 Sekunden
+          addLogLine("AIRTAG ID: MAC=" + mac + " Key=" + deviceKey + " FullID=" + airTagId);
+          lastAirTagIdLog = now;
+        }
+      } else {
+        // Fallback: Nutze MAC, aber mit AirTag-Marker
+        deviceKey = "AIRTAG:" + mac;
+        label = "AirTag";
+      }
     }
   } else {
     // Normale Geräte: Nutze MAC-Adresse als Key
@@ -5202,6 +5304,7 @@ void adjustBleScanParams() {
     // Wechsle Mode nur wenn nötig
     if (shouldBeHigh && gBleScanMode != BLE_MODE_HIGH) {
       // Wechsel zu HIGH Mode
+      if (!gScan) return;  // NULL-Check
       gScan->stop();
       delay(50);  // Kurz warten
       gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
@@ -5211,6 +5314,7 @@ void adjustBleScanParams() {
       addLogLine("BLE: Wechsel zu HIGH Mode (50% Duty-Cycle, ~50-60 mA)");
     } else if (!shouldBeHigh && gBleScanMode != BLE_MODE_LOW) {
       // Wechsel zu LOW Mode
+      if (!gScan) return;  // NULL-Check
       gScan->stop();
       delay(50);  // Kurz warten
       gScan->setInterval(BLE_SCAN_INTERVAL_LOW);
@@ -6088,6 +6192,15 @@ void updateDisplay(){
     tft.setTextColor(ldColor, bgColor);
     tft.setCursor(5, 305);
     tft.print(ldStr);
+    
+    // Temperatur rechts daneben anzeigen
+    {
+      float tempC = temperatureRead();
+      String tempStr = "Temp " + String(tempC, 1) + "C";
+      tft.setTextColor(TEXT_GRAY, bgColor);
+      tft.setCursor(110, 305);
+      tft.print(tempStr);
+    }
 
     lastLdStr = ldStr;
   }
@@ -6342,6 +6455,10 @@ void setup() {
   // BLE initialisieren (nach WiFi)
   NimBLEDevice::init("");
   gScan = NimBLEDevice::getScan();
+  if (!gScan) {
+    addLogLine("FEHLER: gScan ist NULL!");
+    // Weitermachen — andere Funktionen prüfen NULL
+  }
   // Start mit HIGH Mode für initiale Erfassung
   gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
   gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
@@ -6424,8 +6541,18 @@ void loop() {
   if ((int32_t)(now - lastHeartbeat) >= 5000) {
     uint32_t freeHeap = ESP.getFreeHeap();
     uint32_t minHeap = ESP.getMinFreeHeap();
-    Serial.printf("[HEAP] free=%u min=%u max_alloc=%u\n", freeHeap, minHeap, ESP.getMaxAllocHeap());
-    addLogLine("Heartbeat: loop() läuft, heap=" + String(freeHeap));
+     
+    // Temperatur auslesen (ESP32 interner Sensor)
+    float tempC = temperatureRead();
+     
+    Serial.printf("[HEAP] free=%u min=%u max_alloc=%u temp=%.1f°C\n", freeHeap, minHeap, ESP.getMaxAllocHeap(), tempC);
+    addLogLine("Heartbeat: loop() läuft, heap=" + String(freeHeap) + " temp=" + String(tempC, 1) + "°C");
+     
+    // Überhitzungs-Warnung
+    if (tempC > 80.0) {
+      Serial.printf("[TEMP] WARNUNG: Überhitzung! %.1f°C\n", tempC);
+      addLogLine("[TEMP] WARNUNG: Überhitzung! " + String(tempC, 1) + "°C");
+    }
     lastHeartbeat = now;
   }
   
@@ -6533,6 +6660,12 @@ void loop() {
     static uint32_t lastBleProcess = 0;
     // PERFORMANCE (v1.3.0): Alle 200ms statt 1000ms — schnellere Erkennung
     if ((int32_t)(now - lastBleProcess) >= 200) {
+      // NULL-Check für gScan
+      if (!gScan) {
+        lastBleProcess = now;
+        return;
+      }
+      
       // Heap-Integrität prüfen VOR BLE-Verarbeitung
       if (!heap_caps_check_integrity_all(true)) {
         Serial.println("[HEAP] CORRUPT VOR BLE-Verarbeitung!");
