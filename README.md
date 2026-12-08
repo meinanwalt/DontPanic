@@ -20,10 +20,10 @@ Built for hikers, runners, and anyone who wants to know *what's around them* —
 | **WiFi Scanning** | ✅ SSID + Signal strength |
 | **DJI Remote-ID Detection** | ✅ WiFi promiscuous mode (Channel 6) |
 | **Apple AirTag / iBeacon Detection** | ✅ Manufacturer data parsing |
-| **Device Identification** | ✅ 1,214-entry OUI database (binary search) |
+| **Device Identification** | ✅ 8,280-entry OUI database (IEEE, binary search) |
 | **BLE GATT Resolution** | ✅ Async FreeRTOS task (non-blocking) |
 | **LD1020 Radar/Light Sensor** | ✅ Motion trigger (optional module) |
-| **Thermal Throttling** | ✅ Automatic at >50°C |
+| **Thermal Throttling** | ✅ Automatic at >55°C (sonnenfest) |
 | **ST7789 Color Display** | ✅ Real-time device list |
 | **Alarm System** | ✅ Learn/Arm modes with auto-reset |
 | **Temperature Monitoring** | ✅ Real-time (Display + Heartbeat) |
@@ -70,9 +70,28 @@ Built for hikers, runners, and anyone who wants to know *what's around them* —
 |---------|--------|
 | **WiFi Probe Requests** | ✅ |
 | **Offene WLANs** | ✅ (OPEN/WEP Markierung) |
-| **MAC OUI Lookup** | ✅ (1,214 Hersteller) |
+| **MAC OUI Lookup** | ✅ (8,280 Hersteller — IEEE) |
 
-### 📱 Hersteller-Erkennung (1,214 OUIs — kategorisiert)
+### 🍎 Apple Continuity (Deep BLE Parsing)
+
+| Feature | Erkennung | Methode | Anzeige |
+|---------|-----------|---------|---------|
+| **AirDrop** | ✅ | Continuity Subtype `0x0C` | `AirDrop` |
+| **Handoff** | ✅ | Continuity Subtype `0x07` | `Apple Handoff` |
+| **Instant Hotspot** | ✅ | Continuity Subtype `0x0E` | `Instant Hotspot` |
+| **Apple Pairing** | ✅ | Continuity Subtype `0x0F` | `Apple Pairing` |
+| **Apple Nearby** | ✅ | Continuity Subtype `0x10` | `Apple Nearby` |
+
+### 🌐 Eddystone Beacons (Klartext!)
+
+| Frame Type | Erkennung | Anzeige |
+|------------|-----------|---------|
+| **URL Frame** | ✅ | `URL: https://...` (Klartext!) |
+| **UID Frame** | ✅ | `Eddystone UID` |
+| **TLM Frame** | ✅ | `Eddystone TLM` |
+| **EID Frame** | ✅ | `Eddystone EID` |
+
+### 📱 Hersteller-Erkennung (8,280 OUIs — IEEE Datenbank)
 
 #### 📱 Smartphones (~793 OUIs)
 | Hersteller | OUIs | Anzeige |
@@ -317,7 +336,8 @@ DontPanik erkennt nicht nur die offensichtlichen Tracker — es sucht nach dem, 
 
 | Version | Date | Changes |
 |---------|------|---------|
-| **v1.4.0** | 2026-12-08 | Gotta catch 'em all: Tracker + Polizei/Militär BLE + IMSI Catcher |
+| **v1.4.1** | 2026-12-08 | Deep BLE Parsing: Apple Continuity Subtypes, Eddystone URL, 8,280 IEEE OUIs, Thermal 55°C |
+| **v1.4.0** | 2026-12-08 | Gotta catch 'em all: Tracker + Polizei/Militär + IMSI + Remote ID |
 | **v1.3.1** | 2026-12-08 | Heap-Integrität, Version-Anzeige, Serial-Monitor Fixes |
 | **v1.2.0** | 2026-12-02 | Thermal throttle, FreeRTOS GATT task, binary search, versioning |
 | **v1.0.0** | — | Initial release: BLE + WiFi + DJI + Radar + Display |
