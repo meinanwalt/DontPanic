@@ -20,7 +20,7 @@ Built for hikers, runners, and anyone who wants to know *what's around them* —
 | **WiFi Scanning** | ✅ SSID + Signal strength |
 | **DJI Remote-ID Detection** | ✅ WiFi promiscuous mode (Channel 6) |
 | **Apple AirTag / iBeacon Detection** | ✅ Manufacturer data parsing |
-| **Device Identification** | ✅ 1,238-entry OUI database (binary search) |
+| **Device Identification** | ✅ 1,214-entry OUI database (binary search) |
 | **BLE GATT Resolution** | ✅ Async FreeRTOS task (non-blocking) |
 | **LD1020 Radar/Light Sensor** | ✅ Motion trigger (optional module) |
 | **Thermal Throttling** | ✅ Automatic at >50°C |
@@ -57,11 +57,12 @@ Built for hikers, runners, and anyone who wants to know *what's around them* —
 
 ### 🛸 Drohnen (WiFi / BLE)
 
-| Gerät | Erkennung | Methode |
-|-------|-----------|---------|
-| **DJI Drohnen** | ✅ | OUI `60:60:1F`, `E0:25:5F` + OcuSync/Lightbridge |
-| **Parrot** | ✅ | OUI `90:03:B7` |
-| **Autel** | ✅ | OUI `A4:DA:32` |
+| Gerät | Erkennung | Methode | Anzeige |
+|-------|-----------|---------|---------|
+| **DJI Drohnen** | ✅ | OUI `60:60:1F`, `E0:25:5F` + OcuSync/Lightbridge | `DJI` (orange) |
+| **Parrot** | ✅ | OUI `90:03:B7` | `Parrot` |
+| **Autel** | ✅ | OUI `A4:DA:32` | `Autel` |
+| **Drone Remote ID** | ✅ | Service UUID `0xFFFA` + Manufacturer ID `0x0E` (ASTM F3411) | `DRONE REMOTE ID` |
 
 ### 📶 WiFi Erkennung
 
@@ -69,11 +70,70 @@ Built for hikers, runners, and anyone who wants to know *what's around them* —
 |---------|--------|
 | **WiFi Probe Requests** | ✅ |
 | **Offene WLANs** | ✅ (OPEN/WEP Markierung) |
-| **MAC OUI Lookup** | ✅ (1.238+ Hersteller) |
+| **MAC OUI Lookup** | ✅ (1,214 Hersteller) |
 
-### 📱 Hersteller-Erkennung (OUI Tabelle)
+### 📱 Hersteller-Erkennung (1,214 OUIs — kategorisiert)
 
-Apple, Samsung, LG, Huawei, Xiaomi, Sony, Google, Microsoft, Tesla, OnePlus, Bose, Jabra, Logitech, Intel, Qualcomm, Realtek, Raspberry Pi, uvm.
+#### 📱 Smartphones (~793 OUIs)
+| Hersteller | OUIs | Anzeige |
+|------------|------|---------|
+| **Apple** | 322 | `Apple` (violett) |
+| **Samsung** | 230+54 | `Samsung` |
+| **Huawei** | 200+200+4+1 | `Huawei` |
+| **Google** | 104 | `Google` |
+| **Xiaomi** | 40 | `Xiaomi` |
+| **Sony** | 6 | `Sony` |
+| **LG** | 4 | `LG` |
+| **OnePlus** | 2 | `OnePlus` |
+| **Android** | 1 | `Android` |
+
+#### ⌚ Smartwatches (7 OUIs)
+| Hersteller | OUIs | Anzeige |
+|------------|------|---------|
+| **Garmin** | 3 | `Garmin` |
+| **Fitbit** | 3 | `Fitbit` |
+| **Fossil Watch** | 1 | `Fossil Watch` |
+
+#### 📍 Tracker (2+ OUIs + Byte-Patterns)
+| Hersteller | OUIs | Anzeige |
+|------------|------|---------|
+| **Tile** | 2 | `Tile` |
+| **Apple AirTag** | (Byte-Pattern) | `AirTag` (türkis) |
+| **Samsung SmartTag** | (Byte-Pattern) | `Samsung SmartTag+` |
+
+#### 🎧 Audio (8 OUIs)
+| Hersteller | OUIs | Anzeige |
+|------------|------|---------|
+| **Jabra** | 3 | `Jabra` |
+| **Bose** | 2 | `Bose` |
+| **Sony** | (WH-Series) | `Sony` |
+
+#### 🔊 Smart Home (4 OUIs)
+| Hersteller | OUIs | Anzeige |
+|------------|------|---------|
+| **Amazon Echo** | 3 | `Amazon Echo` |
+| **Philips Hue** | 1 | `Philips Hue` |
+
+#### 🛸 Drohnen (5 OUIs)
+| Hersteller | OUIs | Anzeige |
+|------------|------|---------|
+| **DJI** | 2 | `DJI` (orange) |
+| **Parrot** | 1 | `Parrot` |
+| **Autel** | 1 | `Autel` |
+
+#### 🚗 Fahrzeuge (2 OUIs)
+| Hersteller | OUIs | Anzeige |
+|------------|------|---------|
+| **Tesla** | 2 | `Tesla` |
+
+#### 💻 Computer / Chips (15 OUIs)
+| Hersteller | OUIs | Anzeige |
+|------------|------|---------|
+| **Intel** | 5 | `Intel` |
+| **Qualcomm** | 3 | `Qualcomm` |
+| **Realtek** | 3 | `Realtek` |
+| **Microsoft** | 3 | `Microsoft` |
+| **Raspberry Pi** | 1 | `Raspberry Pi` |
 
 ---
 
