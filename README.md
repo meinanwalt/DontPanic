@@ -4,9 +4,11 @@
 
 ![DontPanik Display](assets/dontpanik_display.jpg)
 
-A standalone ESP32-based situational awareness device that detects nearby Bluetooth, WiFi, and drone signals — and tells you about them on a crisp color display before you even notice.
+A standalone ESP32-based situational awareness device that detects nearby Bluetooth, WiFi, drone, and surveillance signals — and tells you about them on a crisp color display before you even notice.
 
 Built for hikers, runners, and anyone who wants to know *what's around them* — without pulling out their phone.
+
+**"Gotta catch 'em all"** — Tracker, Polizei, Militär, Drohnen, IMSI Catcher.
 
 ---
 
@@ -24,6 +26,54 @@ Built for hikers, runners, and anyone who wants to know *what's around them* —
 | **Thermal Throttling** | ✅ Automatic at >50°C |
 | **ST7789 Color Display** | ✅ Real-time device list |
 | **Alarm System** | ✅ Learn/Arm modes with auto-reset |
+| **Temperature Monitoring** | ✅ Real-time (Display + Heartbeat) |
+| **Heap Integrity Checks** | ✅ Corruption detection |
+
+---
+
+## 🎯 Was wird erkannt?
+
+### 📍 Tracker (BLE Byte-Pattern Erkennung)
+
+| Gerät | Erkennung | Methode |
+|-------|-----------|---------|
+| **Apple AirTag** | ✅ | Company ID `0x004C` + Type `0x12` + Offline Finding Signatur |
+| **Apple FindMy Zubehör** | ✅ | Company ID `0x004C` + Type `0x12/0x13` |
+| **Samsung SmartTag** | ✅ | Company ID `0x0075` + Type `0x01` |
+| **Samsung SmartTag+** | ✅ | Company ID `0x0075` + Type `0x02` |
+| **Tile Tracker** | ✅ | Company ID `0x028D` + Type `0x03` |
+| **Chipolo** | ✅ | Company ID `0x0338` |
+| **Eufy Tracker** | ✅ | Company ID `0x02A1` |
+| **Pebblebee** | ✅ | Company ID `0x02A0` |
+
+### 📡 Polizei / Militär (BLE)
+
+| Gerät | Erkennung | Methode | Anzeige |
+|-------|-----------|---------|---------|
+| **Motorola APX** | ✅ | Company ID `0x000F`, `0x01D3`, Name | `POL-RADIO?` (orange) |
+| **Motorola Solutions** | ✅ | Company ID `0x01D3` | `POL-RADIO?` (orange) |
+| **L3Harris** | ✅ | Company ID `0x0427`, Name | `POL-RADIO?` (orange) |
+| **IMSI Catcher** | ✅ | Name: StingRay, Hailstorm, Kingfish | `ABHÖRGERÄT!` (orange) |
+
+### 🛸 Drohnen (WiFi / BLE)
+
+| Gerät | Erkennung | Methode |
+|-------|-----------|---------|
+| **DJI Drohnen** | ✅ | OUI `60:60:1F`, `E0:25:5F` + OcuSync/Lightbridge |
+| **Parrot** | ✅ | OUI `90:03:B7` |
+| **Autel** | ✅ | OUI `A4:DA:32` |
+
+### 📶 WiFi Erkennung
+
+| Feature | Status |
+|---------|--------|
+| **WiFi Probe Requests** | ✅ |
+| **Offene WLANs** | ✅ (OPEN/WEP Markierung) |
+| **MAC OUI Lookup** | ✅ (1.238+ Hersteller) |
+
+### 📱 Hersteller-Erkennung (OUI Tabelle)
+
+Apple, Samsung, LG, Huawei, Xiaomi, Sony, Google, Microsoft, Tesla, OnePlus, Bose, Jabra, Logitech, Intel, Qualcomm, Realtek, Raspberry Pi, uvm.
 
 ---
 
@@ -33,31 +83,32 @@ Built for hikers, runners, and anyone who wants to know *what's around them* —
 ┌─────────────────────────────────────────┐
 │           DontPanik Display             │
 │  ┌─────────────────────────────────┐    │
-│  │  DontPanik  v1.2.0             │    │
+│  │  DontPanik  v1.4.0             │    │
 │  │  Apple (14)                     │    │
 │  │  AirTag (7)                     │    │
-│  │  Microsoft 18:F3:47:29:56:AF   │    │
-│  │  Vodafone Hotspot               │    │
-│  │  Samsung F4:DD:06:16:3B:41     │    │
+│  │  Samsung SmartTag+ (2)          │    │
+│  │  POL-RADIO?                     │    │
+│  │  ABHÖRGERÄT!                    │    │
+│  │  DJI Mini 4 Pro                 │    │
 │  │  ...                            │    │
-│  │  Radar: AUS                     │    │
+│  │  Radar: AUS     Temp 46.1C      │    │
 │  └─────────────────────────────────┘    │
 └─────────────────────────────────────────┘
 ```
 
 The device continuously scans for:
 
-- **BLE devices** — phones, watches, headphones, trackers
-- **WiFi networks** — hotspots, printers, smart home devices
-- **DJI drones** — Remote-ID broadcast detection
-- **Apple AirTags** — unwanted tracking detection
-- **Radar motion** — LD1020 module (optional)
+- **BLE devices** — phones, watches, headphones, trackers, police radios
+- **WiFi networks** — SSIDs, probe requests, open networks
+- **Drone signals** — DJI Remote-ID, OcuSync, Lightbridge
+- **Surveillance tech** — IMSI Catcher signatures
 
 Each device is identified via:
 1. **BLE GAP name** (if advertised)
 2. **OUI lookup** (MAC prefix → manufacturer)
-3. **Manufacturer data parsing** (Apple iBeacon, etc.)
+3. **Manufacturer data parsing** (Apple iBeacon, Tracker Byte-Patterns)
 4. **GATT Device Information Service** (async, for unnamed devices)
+5. **Byte-Pattern Signatures** (Tracker, Polizei, Militär)
 
 ---
 
@@ -91,6 +142,22 @@ The ESP32 internal temperature sensor is checked every 5 seconds.
 
 ---
 
+## 📊 Display-Features
+
+- **Echtzeit-Scanning** mit Geräte-Liste
+- **Farbcodierung:**
+  - 🟣 **Violett** = Apple
+  - 🔵 **Türkis** = AirTag
+  - 🟠 **Orange** = DJI / Polizei / IMSI
+  - 🔴 **Rot** = Warnung
+  - ⚪ **Weiß** = Normal
+  - ⚫ **Grau** = MAC-Adressen
+- **Temperatur-Anzeige** (unten rechts)
+- **Radar-Status** (unten links)
+- **Version-Info** (5 Sekunden beim Start)
+
+---
+
 ## 🏗️ Architecture
 
 ```
@@ -100,6 +167,7 @@ The ESP32 internal temperature sensor is checked every 5 seconds.
 │  ├── BLE scan (adaptive duty cycle)  │
 │  ├── WiFi scan                       │
 │  ├── DJI promiscuous mode            │
+│  ├── Tracker Byte-Pattern matching   │
 │  ├── Display update                  │
 │  └── Cache cleanup                   │
 │                                      │
@@ -123,7 +191,7 @@ The ESP32 internal temperature sensor is checked every 5 seconds.
 
 ---
 
-## 📊 Performance Optimizations
+## 📈 Performance Optimizations
 
 | Optimization | Before | After |
 |-------------|--------|-------|
@@ -155,9 +223,33 @@ The ESP32 internal temperature sensor is checked every 5 seconds.
 
 - 🏃 **Running at night** — know who's nearby before you see them
 - 🥾 **Hiking** — spot drones and trackers
-- 🛡️ **Privacy** — detect AirTags and unwanted BLE tracking
+- 🛡️ **Privacy** — detect AirTags, SmartTags, Tiles, unwanted BLE tracking
 - 🏠 **Home network audit** — see what WiFi/BLE devices are around
 - 🎓 **Learning** — understand how BLE/WiFi scanning works
+- 🔍 **Surveillance detection** — police radios, IMSI catchers
+
+---
+
+## 🔍 "Gotta catch 'em all" — Die Philosophie
+
+> *"Wir machen Inventur und schauen was Qwendolin uns noch finden kann."*
+
+DontPanik erkennt nicht nur die offensichtlichen Tracker — es sucht nach dem, was sich verstecken will. Mit Hilfe von **Qwendolin** (einem uncensored AI-Modell) analysieren wir kontinuierlich blinde Flecken und erweitern die Erkennung.
+
+**Ziel:** Den digitalen Footprint des anderen erkennen — bevor wir erkannt werden. Das ist ein digitales Grundrecht.
+
+---
+
+## 📈 Roadmap
+
+- [x] AirTag, SmartTag, Tile, Chipolo, Eufy, Pebblebee
+- [x] Motorola APX, L3Harris, IMSI Catcher
+- [x] DJI Drohnen
+- [x] Temperatur-Monitoring
+- [ ] ESP32-S3 Upgrade (WiFi 6, schneller)
+- [ ] Sub-GHz Erkennung (CC1101)
+- [ ] Qwendolin: Kontinuierliche Gap-Analyse
+- [ ] Log-Export via SD-Karte
 
 ---
 
@@ -165,6 +257,8 @@ The ESP32 internal temperature sensor is checked every 5 seconds.
 
 | Version | Date | Changes |
 |---------|------|---------|
+| **v1.4.0** | 2026-12-08 | Gotta catch 'em all: Tracker + Polizei/Militär BLE + IMSI Catcher |
+| **v1.3.1** | 2026-12-08 | Heap-Integrität, Version-Anzeige, Serial-Monitor Fixes |
 | **v1.2.0** | 2026-12-02 | Thermal throttle, FreeRTOS GATT task, binary search, versioning |
 | **v1.0.0** | — | Initial release: BLE + WiFi + DJI + Radar + Display |
 
