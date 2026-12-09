@@ -25,7 +25,7 @@ struct DeviceEntry;
 #define DEBUG_SERIAL 1 // set 1 to enable serial debug prints (adds a lot of flash usage)
 
 // ================== Versionierung ==================
-#define FIRMWARE_VERSION "v1.4.2"
+#define FIRMWARE_VERSION "v1.4.3"
 #define FIRMWARE_DATE "2026-12-02"
 #define FIRMWARE_AUTHOR "Pille & Peter"
 
@@ -12614,14 +12614,18 @@ void checkLd1020Sensor() {
 #define LIGHT_GRAY 0xAD55
 // Dunkleres Grau für MAC-Adressen als Kontrast zu normalem Text (RGB565: RGB(128,128,128) = 0x8410)
 #define MAC_GRAY 0x8410
+// Thermal-Graustufen: Hintergrund wird grauer je mehr gedrosselt wird (nur ohne Alarm!)
+#define THERMAL_GRAY_WARN 0x18C3  // dunkelgrau ~10% bei Throttle (>=55°C)
+#define THERMAL_GRAY_CRIT 0x39E7  // mittelgrau ~23% bei Notfall (>=60°C)
 
 uint16_t getBgColor(){
   if (gAlarmActive)       return DARK_ORANGE;              // Alarm (dunkles Orange)
 
-  // DontPanik (ARMED ohne Alarm): schwarzer Hintergrund
-  if (gMode == MODE_ARMED) return PURE_BLACK;
+  // Thermal-Stufen: je wärmer, desto grauer der Hintergrund
+  if (gThermalCritical)   return THERMAL_GRAY_CRIT;   // >=60°C Notfallmodus
+  if (gThermalThrottled)  return THERMAL_GRAY_WARN;   // >=55°C Throttle
 
-  // LEARN / "Searchin": reines Schwarz
+  // DontPanik (ARMED ohne Alarm) / LEARN "Searchin": reines Schwarz
   return PURE_BLACK;
 }
 
@@ -12920,10 +12924,12 @@ void updateDisplay(){
     extern uint32_t gVersionShownAt;
     extern bool gVersionVisible;
     
-    // Version anzeigen bei Mode-Wechsel
-    if (modeStr != lastModeStr) {
+    // Version NUR beim Start anzeigen (nicht bei Mode-Wechsel wie Alarm -> DontPanic)
+    static bool versionShownAtBoot = false;
+    if (!versionShownAtBoot) {
       gVersionShownAt = millis();
       gVersionVisible = true;
+      versionShownAtBoot = true;
     }
     
     // Version NUR zeichnen wenn innerhalb der 5 Sekunden
@@ -13267,62 +13273,21 @@ void updateDisplay(){
     }
   }
   
-  // Radar-Status unten (TextSize 1, kompakt)
-  // Vereinfacht: Zeige einfach den GPIO-Status direkt
-  String ldStr;
-  uint16_t ldColor;
-  
-  if (gMode == MODE_LEARN) {
-    if (!gRadarEnabled) {
-      ldStr = "Radar: AUS";
-      ldColor = TEXT_GRAY;
-    } else {
-      ldStr = "Radar: scanning";
-      ldColor = TEXT_GRAY;
+  // Radar-Wort oben rechts — NUR im DontPanic-Modus (neben "Don't/Panic")
+  // ORANGE = aktiv (Stimme), HELLGRAU = inaktiv. Unten bündig mit der "Panic"-Zeile (Textende y=57).
+  if (modeTwoLinesLeft) {
+    String radarSig = gRadarEnabled ? "Radar|on" : "Radar|off";
+    if (radarSig != lastLdStr || needsFullRedraw) {
+      tft.setTextSize(1);
+      int16_t rx1, ry1;
+      uint16_t rw, rh;
+      tft.getTextBounds("Radar", 0, 0, &rx1, &ry1, &rw, &rh);
+      tft.fillRect(170 - rw - 6, 45, rw + 8, 14, bgColor);
+      tft.setTextColor(gRadarEnabled ? DARK_ORANGE : LIGHT_GRAY, bgColor);
+      tft.setCursor(170 - rw - 2, 49);  // Unten bündig mit "Panic" (endet y=57)
+      tft.print("Radar");
+      lastLdStr = radarSig;
     }
-  } else {
-    if (!gRadarEnabled) {
-      ldStr = "Radar: AUS";
-      ldColor = TEXT_GRAY;
-    } else {
-    // Direkt GPIO-Status lesen und RAW-Wert anzeigen
-    bool currentState = digitalRead(LD1020_PIN);
-    bool triggerState = LD1020_TRIGGER_ON_HIGH ? currentState : !currentState;
-    
-    // Zeige GPIO-Wert RAW und interpretierten Status
-    String gpioStr = currentState ? "HIGH" : "LOW";
-    if (triggerState) {
-      ldStr = "Radar: BEWEGUNG (" + gpioStr + ")";
-      ldColor = ST77XX_RED;
-    } else {
-      ldStr = "Radar: scanning (" + gpioStr + ")";
-      // Im Alarm-Modus dunkles Grau für besseren Kontrast
-      ldColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
-    }
-    }
-  }
-  
-  // Radar-Status häufiger updaten um GPIO-Änderungen sofort zu sehen
-  if (ldStr != lastLdStr || needsFullRedraw) {
-    if (!needsFullRedraw && lastLdStr.length() > 0) {
-      // Sehr großer Bereich um sicherzustellen, dass alles gelöscht wird (inkl. Überlappung)
-      tft.fillRect(0, 295, 170, 25, bgColor);
-    }
-    tft.setTextSize(1);
-    tft.setTextColor(ldColor, bgColor);
-    tft.setCursor(5, 305);
-    tft.print(ldStr);
-    
-    // Temperatur rechts daneben anzeigen
-    {
-      float tempC = temperatureRead();
-      String tempStr = "Temp " + String(tempC, 1) + "C";
-      tft.setTextColor(TEXT_GRAY, bgColor);
-      tft.setCursor(110, 305);
-      tft.print(tempStr);
-    }
-
-    lastLdStr = ldStr;
   }
   
   // Version-Ausblendung: Nach 5 Sekunden Bereich löschen (am Ende von updateDisplay)
