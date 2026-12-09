@@ -22,7 +22,7 @@
 // kommt es zu "was not declared in this scope". Daher: Forward-Declarations hier.
 struct DeviceEntry;
 
-#define DEBUG_SERIAL 0 // set 1 to enable serial debug prints (adds a lot of flash usage)
+#define DEBUG_SERIAL 1 // set 1 to enable serial debug prints (adds a lot of flash usage)
 
 // ================== Versionierung ==================
 #define FIRMWARE_VERSION "v1.4.1"
@@ -186,9 +186,9 @@ static std::map<String, String> gProbeRequestCache;  // Key: MAC, Value: Geräte
 // 
 // Automatischer Wechsel basierend auf Aktivität (neue Geräte, RSSI-Änderungen)
 static const uint32_t BLE_SCAN_INTERVAL_HIGH   = 20;   // 12.5 ms (50% Duty-Cycle)
-static const uint16_t BLE_SCAN_WINDOW_HIGH     = 10;   // 6.25 ms
+static const uint16_t BLE_SCAN_WINDOW_HIGH     = 16;   // 10 ms (80% — aggressiver!)
 static const uint32_t BLE_SCAN_INTERVAL_LOW    = 40;   // 25 ms (20% Duty-Cycle)
-static const uint16_t BLE_SCAN_WINDOW_LOW      = 8;    // 5 ms
+static const uint16_t BLE_SCAN_WINDOW_LOW      = 12;   // 7.5 ms
 static const bool     BLE_ACTIVE_SCAN     = true;
 static const bool     BLE_WANT_DUPES      = true;  // Duplicate-Filter OFF (wichtig für Random-MAC-Wechsel)
 
@@ -311,29 +311,39 @@ static void expireOldDevices(){
     }
   }
   
-  // Dann: Entferne andere alte Geräte (60s)
+  // Dann: Entferne andere alte Geräte
+  // Smart Expire: Benannte Geräte (z.B. "Jabra Elite 45h") länger behalten (300s)
+  // MAC-only Einträge schneller entfernen (120s)
   it=gActiveDevices.begin();
   while(it!=gActiveDevices.end()){
     bool isAirTag = (it->first.indexOf("AIRTAG:") == 0);
-    if(!isAirTag && (int32_t)(now-it->second.lastSeen)>60000){ // 60s für normale Geräte
-      it=gActiveDevices.erase(it);
-      expiredCount++;
-    }else ++it;
-  }
-  
-  // Zusätzliche Sicherheit: Wenn zu viele Geräte, entferne auch ältere (45s statt 60s)
-  if (gActiveDevices.size() > 150) {
-    it = gActiveDevices.begin();
-    while(it != gActiveDevices.end() && gActiveDevices.size() > 100) {
-      bool isAirTag = (it->first.indexOf("AIRTAG:") == 0);
-      uint32_t expireTime = isAirTag ? 20000 : 45000;  // 20s für AirTags, 45s für andere
-      if((int32_t)(now-it->second.lastSeen) > expireTime){
+    if(!isAirTag) {
+      // Prüfe ob Gerät einen echten Namen hat (nicht nur MAC)
+      String name = it->second.name;
+      bool isNamedDevice = (name.length() > 0 && !(name.length() == 17 && name.indexOf(':') >= 0) && name.indexOf("RandomMAC") < 0);
+      uint32_t expireTime = isNamedDevice ? 300000 : 120000;  // 300s für benannte, 120s für MAC-only
+      if((int32_t)(now-it->second.lastSeen) > (int32_t)expireTime){
         it=gActiveDevices.erase(it);
         expiredCount++;
-        if(isAirTag) airTagExpiredCount++;
       }else ++it;
-    }
+    } else ++it;
   }
+  
+  // DEAKTIVIERT: Aggressives Cleanup bei >150 Geräten
+  // Grund: Dieses Cleanup hat den 5-Minuten-Schutz für benannte Geräte überschrieben
+  // Wenn zu viele Geräte: lieber Liste begrenzen statt Geräte löschen
+  // if (gActiveDevices.size() > 150) {
+  //   it = gActiveDevices.begin();
+  //   while(it != gActiveDevices.end() && gActiveDevices.size() > 100) {
+  //     bool isAirTag = (it->first.indexOf("AIRTAG:") == 0);
+  //     uint32_t expireTime = isAirTag ? 20000 : 45000;  // 20s für AirTags, 45s für andere
+  //     if((int32_t)(now-it->second.lastSeen) > expireTime){
+  //       it=gActiveDevices.erase(it);
+  //       expiredCount++;
+  //       if(isAirTag) airTagExpiredCount++;
+  //     }else ++it;
+  //   }
+  // }
   
   // Debug: Logge nur wenn viele Geräte entfernt wurden
   if (expiredCount > 10 || airTagExpiredCount > 0) {
@@ -385,6 +395,13 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
   for(auto it = gActiveDevices.begin(); it != gActiveDevices.end(); ++it){
     if(it->second.kind == "BLE" || it->second.kind == "DJI") {
       totalBleDevices++;
+      
+      // DEBUG: Logge Jabra explizit
+      if(it->second.name.indexOf("Jabra") >= 0 || it->second.name.indexOf("jabra") >= 0) {
+        addLogLine("JABRA FOUND in gActiveDevices: Key=" + it->first + " Name=" + it->second.name + 
+                   " RSSI=" + String(it->second.rssi) + " Kind=" + it->second.kind + 
+                   " AlarmRelevant=" + String(it->second.alarmRelevant));
+      }
       
       // Prüfe ob Label eine MAC-Adresse ist
       bool isMacAddress = (it->second.name.length() == 17 && it->second.name.indexOf(':') >= 0);
@@ -10701,6 +10718,28 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
     }
   }
   
+  // ─── SPEZIAL-GERÄTE MAPPING ───
+  // Bekannte Geräte die umbenannt werden sollen
+  if (gapName.indexOf("DS80QY") >= 0) {
+    return "LG Soundbar DS80Q";
+  }
+  if (gapName.indexOf("LG_Speaker") >= 0) {
+    return "LG Soundbar";
+  }
+  // ─── ENDE SPEZIAL-GERÄTE ───
+  
+  // ─── JABRA SPEZIAL-ERKENNUNG ───
+  // Jabra sendet oft keinen Namen wenn schon verbunden — aber OUI 0x00A8 verrät es
+  if (ouiManufacturer.indexOf("Jabra") >= 0 || companyFromManuData.indexOf("Jabra") >= 0) {
+    // Prüfe ob GAP-Name vorhanden ist
+    if (gapName.length() > 0 && gapName.indexOf("Jabra") >= 0) {
+      return gapName;  // "Jabra Elite 45h" etc.
+    }
+    // Kein Name — aber wir wissen es ist Jabra
+    return "Jabra (Audio)";
+  }
+  // ─── ENDE JABRA SPEZIAL ───
+  
   // Apple-Erkennung (inkl. Deep-Packet-Signatur für AirTag)
   bool isAirTagDevice = isAirTag(adv);
   
@@ -10756,7 +10795,7 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   if (trackerLabel.length() > 0) {
     addLogLine("TRACKER ERKANNT: " + trackerLabel + " MAC=" + mac + " CID=0x" + String(companyId, HEX));
     isAppleOut = (companyId == 0x004C);
-    isSuppressedOut = true;
+    isSuppressedOut = false;  // Tracker NICHT unterdrücken - wir WOLLEN sie sehen!
     return trackerLabel;
   }
   // ─── POLIZEI / MILITÄR BLE-ERKENNUNG ───
@@ -10797,7 +10836,7 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   
   // Erkannt → sofort zurückgeben
   if (trackerLabel.length() > 0 && trackerLabel != "Samsung SmartTag" && trackerLabel != "Samsung SmartTag+" && trackerLabel != "Tile Tracker" && trackerLabel != "Tile" && trackerLabel != "Chipolo" && trackerLabel != "Eufy Tracker" && trackerLabel != "Pebblebee" && trackerLabel != "FindMy Tracker" && trackerLabel != "FindMy Zubehoer") {
-    isSuppressedOut = true;
+    isSuppressedOut = false;  // Tracker NICHT unterdrücken
     return trackerLabel;
   }
   // ─── ENDE POLIZEI / MILITÄR ERKENNUNG ───
@@ -10830,7 +10869,9 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   
   if (companyId == 0x004C || ouiManufacturer == "Apple" || isAirTagDevice) {
       isAppleOut = true;
-      isSuppressedOut = true;
+      // AirTags NICHT unterdrücken - wir wollen sie sehen!
+      // Nur generische Apple-Geräte (iPhone, Mac, etc.) unterdrücken
+      isSuppressedOut = !isAirTagDevice;
       
       // Priorität: Continuity-Device-Type > AirTag > generisch
       if(appleDeviceType.length() > 0) {
@@ -10947,7 +10988,8 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
         nameLower.indexOf("apple") >= 0 || nameLower.indexOf("iphone") >= 0 ||
         nameLower.indexOf("ipad") >= 0 || nameLower.indexOf("beats") >= 0) {
       isAppleOut = true;
-      isSuppressedOut = true;
+      // AirTags NICHT unterdrücken - nur generische Apple-Geräte
+      isSuppressedOut = (nameLower.indexOf("airtag") < 0);
     }
   }
   
@@ -11600,6 +11642,20 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
       if (hits < 250) hits++;
     } else {
       hits = 0;
+    }
+  }
+
+  // Diagnose: Warum feuert kein Alarm? (rate-limited 1x/2s pro Label)
+  if (gMode == MODE_ARMED && alarmRelevant && !gAlarmActive &&
+      rssiE >= BLE_ALARM_RSSI_DBM && emaGet(label) >= BLE_ALARM_RSSI_DBM) {
+    static uint32_t lastAlarmDiag = 0;
+    if ((int32_t)(millis() - lastAlarmDiag) >= 2000) {
+      lastAlarmDiag = millis();
+      addLogLine("ALARM-DIAG: '" + label + "' blockiert durch: " +
+                 String(inWhitelist(mac) ? "[MAC-Whitelist] " : "") +
+                 String(inLabelWhitelist(label) ? "[Label-Whitelist] " : "") +
+                 String(isDeviceMuted(label) ? "[Muted] " : "") +
+                 String(gConsecStrongHits[normLabelKey(label)] < ALARM_MIN_CONSEC_HITS ? "[Zu wenige Hits]" : "[ALLE OK]"));
     }
   }
 
@@ -12323,7 +12379,7 @@ void adjustBleScanParams() {
     uint32_t timeSinceActivity = now - gBleLastActivityMs;
     
     // Entscheide ob HIGH oder LOW Mode
-    bool shouldBeHigh = false;
+    bool shouldBeHigh = true;  // IMMER HIGH - wir wollen alles sehen!
     
     if (timeSinceActivity < BLE_ACTIVITY_THRESHOLD_MS) {
       // Kürzlich Aktivität → HIGH Mode
@@ -12813,7 +12869,7 @@ void updateDisplay(){
 
   // WICHTIG: Wenn wir aus dem Alarm zurückkommen, darf das Löschen des Alarm-Headers
   // nicht den gerade gezeichneten Mode-Text übermalen. Deshalb: vor dem Mode-Rendering löschen.
-  static const int ALARM_HEADER_H = 100;
+  static const int ALARM_HEADER_H = 155;
   if (!gAlarmActive && lastAlarmHeader.length() > 0) {
     tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
     lastAlarmHeader = "";
@@ -12910,24 +12966,33 @@ void updateDisplay(){
       tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
 
       int y = 5;
-      const uint16_t alarmTextColor = DARK_TEXT_GRAY;
+      // SCHWARZ auf Orange - maximaler Kontrast fuer Fernsicht (vorher DARK_TEXT_GRAY)
+      const uint16_t alarmTextColor = 0x0000;
 
-      // Devicename
-      tft.setTextColor(alarmTextColor, bgColor);
-      tft.setTextSize(2);
+      // Devicename: JEDES WORT auf eigene Zeile - gross lesbar aus 1-2m
+      // "Jabra Elite 45h" ->  "Jabra" / "Elite" / "45h"
       int16_t x1, y1;
       uint16_t w, h;
-      tft.getTextBounds(deviceName, 0, 0, &x1, &y1, &w, &h);
-      bool useSize1 = (w > 168);
-      if (useSize1) {
-        tft.setTextSize(1);
-        tft.getTextBounds(deviceName, 0, 0, &x1, &y1, &w, &h);
-      }
-      tft.setCursor((w <= 170) ? ((170 - w) / 2) : 0, y);
-      tft.print(deviceName);
+      tft.setTextColor(alarmTextColor, bgColor);
+      String remaining = deviceName;
+      int wordLines = 0;
+      while (remaining.length() > 0 && wordLines < 4) {
+        int sp = remaining.indexOf(' ');
+        String word = (sp >= 0) ? remaining.substring(0, sp) : remaining;
+        remaining = (sp >= 0) ? remaining.substring(sp + 1) : "";
+        if (word.length() == 0) continue;
 
-      // Leerzeile
-      y += useSize1 ? 14 : 22;
+        tft.setTextSize(2);  // GROSS fuer Fernsicht
+        tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
+        if (w > 168) {  // Einzelwort zu breit? Kleinerschrift
+          tft.setTextSize(1);
+          tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
+        }
+        tft.setCursor((w <= 170) ? ((170 - w) / 2) : 0, y);
+        tft.print(word);
+        y += (h + 8);  // Zeilenhoehe + Abstand
+        wordLines++;
+      }
       y += 10;
 
       // MAC Adresse
@@ -13069,6 +13134,9 @@ void updateDisplay(){
         } else if (displayName.startsWith("AirTag") || deviceName == "AirTag") {
           // AirTags sollen türkis sein (auch bei Gruppierung "AirTag xN")
           deviceTextColor = TURQUOISE;
+        } else if (displayName.startsWith("Samsung SmartTag") || deviceName.startsWith("Samsung SmartTag")) {
+          // SmartTag+ wie AirTag in türkis
+          deviceTextColor = TURQUOISE;
         } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
           deviceTextColor = DJI_ORANGE;
         } else if (displayName.indexOf("Apple") >= 0 || deviceName.indexOf("Apple") >= 0 || originalName.indexOf("Apple") >= 0) {
@@ -13164,6 +13232,9 @@ void updateDisplay(){
             deviceTextColor = ST77XX_RED;
           } else if (displayName.startsWith("AirTag") || deviceName == "AirTag") {
             // AirTags sollen türkis sein (auch bei Gruppierung "AirTag xN")
+            deviceTextColor = TURQUOISE;
+          } else if (displayName.startsWith("Samsung SmartTag") || deviceName.startsWith("Samsung SmartTag")) {
+            // SmartTag+ wie AirTag in türkis
             deviceTextColor = TURQUOISE;
           } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
             deviceTextColor = DJI_ORANGE;
@@ -13697,8 +13768,8 @@ void loop() {
   // BLE Scan Ergebnisse verarbeiten
   if (gScan) {
     static uint32_t lastBleProcess = 0;
-    // PERFORMANCE (v1.3.0): Alle 200ms statt 1000ms — schnellere Erkennung
-    if ((int32_t)(now - lastBleProcess) >= 200) {
+    // PERFORMANCE: Alle 100ms statt 200ms — noch schnellere Erkennung
+    if ((int32_t)(now - lastBleProcess) >= 100) {
       // NULL-Check für gScan
       if (!gScan) {
         lastBleProcess = now;
@@ -13734,25 +13805,23 @@ void loop() {
       }
       
       if (count > 0 && count < 200) {  // Nur wenn nicht zu viele (verhindert Überlauf)
-        // Nur max 30 pro Durchgang verarbeiten
-        int maxProcess = (count > 30) ? 30 : count;
-        for (int i = 0; i < maxProcess; i++) {
+        // ALLE Pakete verarbeiten (nicht nur 30!)
+        // Leise Sender wie Jabra landen sonst auf den hinteren Plätzen
+        // und werden bei jedem Takt weggeworfen.
+        for (int i = 0; i < count; i++) {
           const NimBLEAdvertisedDevice* device = foundDevices.getDevice(i);
           if (device) {
             handleBleDevice(device);
-            
-            // Heap-Check nach jedem Gerät
-            if (!heap_caps_check_integrity_all(true)) {
-              Serial.printf("[HEAP] CORRUPT NACH Gerät %d/%d!\n", i, count);
-              break;
-            }
           }
         }
-        // Ergebnisse löschen nach Verarbeitung
-        if (count <= maxProcess) {
-          gScan->clearResults();  // Alle verarbeitet
+        // Heap-Check EINMAL nach dem Takt (nicht pro Gerät — ist viel zu langsam)
+        if (!heap_caps_check_integrity_all(true)) {
+          Serial.printf("[HEAP] CORRUPT NACH BLE-Takt (%d Geräte)!\n", count);
         }
-        // Bei zu vielen: nur einen Teil löschen ist schwierig, wir lassen sie stehen
+        // Ergebnisse NACH Verarbeitung IMMER löschen
+        // Sonst sammelt sich der Buffer an und neue Geräte (z.B. Jabra)
+        // landen am Ende der Liste und werden nie verarbeitet!
+        gScan->clearResults();
       } else if (count >= 200) {
         // Zu viele Ergebnisse - alle löschen um Memory zu sparen
         addLogLine("WARNUNG: Zu viele BLE Ergebnisse (" + String(count) + "), lösche alle");

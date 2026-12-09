@@ -12,6 +12,26 @@ Built for hikers, runners, and anyone who wants to know *what's around them* —
 
 ---
 
+## 🎨 Design-Prinzip: Orange auf Schwarz
+
+> **Orange ist keine Farbe — Orange ist die STIMME des Geräts.**
+
+Drei Zustände, eine Farbe, null Ablenkung:
+
+| Zustand | Hintergrund | Text | Bedeutung |
+|---------|-------------|------|-----------|
+| **Searchin** | Schwarz | Weiss | Ruhe — nichts kann passieren |
+| **DontPanik** | Schwarz | Weiss + **Orange** (klein) | "Alles gut" — flüstert |
+| **Alarm** | **Orange** (flächig) | **Schwarz** (gross, pro Wort eine Zeile) | "Achtung" — schreit |
+
+**Regeln:**
+- Orange auf Schwarz — alles andere ist Rauschen auf dem Display
+- Alarm-Header: Gerätename **jedes Wort auf eigene Zeile**, Textsize 2, zentriert — lesbar aus 1–2 m
+- MAC-Adresse klein, Distanz gross darunter
+- Farbe = Information, nicht Dekoration. Entweder spricht sie (Orange) oder sie schweigt (Schwarz)
+
+---
+
 ## ✨ Features
 
 | Feature | Status |
