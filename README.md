@@ -26,9 +26,19 @@ Drei Zustände, eine Farbe, null Ablenkung:
 
 **Regeln:**
 - Orange auf Schwarz — alles andere ist Rauschen auf dem Display
-- Alarm-Header: Gerätename **jedes Wort auf eigene Zeile**, Textsize 2, zentriert — lesbar aus 1–2 m
-- MAC-Adresse klein, Distanz gross darunter
+- Alarm-Header: Gerätename **jedes Wort auf eigene Zeile**, Textsize 2, **linksbündig** — lesbar aus 1–2 m
+- MAC-Adresse klein, Distanz gross darunter — alles linksbündig
+- DontPanic-Modus-Text: "Don't" / "Panic" — je eigene Zeile, linksbündig, TextSize 3
 - Farbe = Information, nicht Dekoration. Entweder spricht sie (Orange) oder sie schweigt (Schwarz)
+
+---
+
+## ⚠️ Bekannte Limits
+
+**Classic Bluetooth (BR/EDR) wird NICHT erkannt.**
+- Der NimBLE-Stack ist BLE-only. Classic BT ist ein anderes Protokoll (79-Kanal-Frequenzsprung) und bräuchte den Bluedroid-Stack — das würde NimBLE opfern.
+- Praktischer Gewinn wäre klein: Classic-Geräte senden nur im Pairing-Modus, sonst sind sie stumm. Man sähe vor allem, wenn jemand gerade ein Gerät koppelt.
+- **Hardware-Warning:** Der ESP32-S3 hat KEIN Classic-BT-Radio — nur BLE. Wer Classic will, braucht den klassischen ESP32 (WROOM). Nicht vorschnell auf S3 upgraden.
 
 ---
 
