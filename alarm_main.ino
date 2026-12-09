@@ -13784,9 +13784,13 @@ void loop() {
         // Leise Sender wie Jabra landen sonst auf den hinteren Plätzen
         // und werden bei jedem Takt weggeworfen.
         for (int i = 0; i < count; i++) {
-          const NimBLEAdvertisedDevice* device = foundDevices.getDevice(i);
-          if (device) {
-            handleBleDevice(device);
+          const NimBLEAdvertisedDevice* src = foundDevices.getDevice(i);
+          if (src) {
+            // TIEFE Kopie: getResults() liefert nur flache Pointer auf NimBLE-interne
+            // Objekte, die der BLE-Task parallel updatet/ersetzt. Ohne Kopie lesen wir
+            // halb geschriebene Strings -> Heap-Overflow -> Garbage-Output + Resets!
+            NimBLEAdvertisedDevice localCopy = *src;
+            handleBleDevice(&localCopy);
           }
         }
         // Heap-Check EINMAL nach dem Takt (nicht pro Gerät — ist viel zu langsam)
