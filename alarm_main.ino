@@ -12832,7 +12832,7 @@ void updateDisplay(){
   } else if (gAlarmActive) {
     currentModeStr = "";  // Bei Alarm kein Mode-Text
   } else {
-    currentModeStr = "DontPanik";
+    currentModeStr = "DontPanic";  // MUSS exakt zu modeStr unten passen (sonst Flackern!)
   }
   
   // Full redraw wenn sich Hintergrundfarbe, Alarm-Status, Modus ODER Modus-String ändert
@@ -12882,11 +12882,13 @@ void updateDisplay(){
   // Bei Alarm wird kein Mode-Text angezeigt, stattdessen der Alarmgrund groß
   String modeStr;
   uint16_t modeTextColor = defaultTextColor;  // Standard-Textfarbe
+  bool modeTwoLinesLeft = false;  // "Dont" / "Panic" linksbuendig, je eigene Zeile
   if (gMode == MODE_LEARN) {
     modeStr = "Searchin";
   } else if (!gAlarmActive) {
-    modeStr = "DontPanik";  // ARMED ohne Alarm
-    modeTextColor = DARK_ORANGE;  // DontPanik in Alarm-Hintergrundfarbe (Orange)
+    modeStr = "DontPanic";  // ARMED ohne Alarm
+    modeTextColor = DARK_ORANGE;  // DontPanic in Alarm-Hintergrundfarbe (Orange)
+    modeTwoLinesLeft = true;
   } else {
     modeStr = "";  // Bei Alarm kein Mode-Text
   }
@@ -12894,16 +12896,24 @@ void updateDisplay(){
   if (modeStr != lastModeStr || needsFullRedraw) {
     if (lastModeStr.length() > 0 && !needsFullRedraw) {
       // Sehr großer Bereich zum Löschen - TextSize 3 braucht viel Platz, extra Padding gegen Ghosting
-      tft.fillRect(0, 0, 170, 50, bgColor);
+      tft.fillRect(0, 0, 170, 62, bgColor);
     }
     if (modeStr.length() > 0) {
       tft.setTextSize(3);
       tft.setTextColor(modeTextColor, bgColor);  // Verwende spezielle Farbe für Mode-Text
-      int16_t x1, y1;
-      uint16_t w, h;
-      tft.getTextBounds(modeStr, 0, 0, &x1, &y1, &w, &h);
-      tft.setCursor((170 - w) / 2, 5);
-      tft.print(modeStr);
+      if (modeTwoLinesLeft) {
+        // "Don't" / "Panic" - beide Wörter linksbündig, je eigene Zeile
+        tft.setCursor(5, 5);
+        tft.print("Don't");
+        tft.setCursor(5, 33);
+        tft.print("Panic");
+      } else {
+        int16_t x1, y1;
+        uint16_t w, h;
+        tft.getTextBounds(modeStr, 0, 0, &x1, &y1, &w, &h);
+        tft.setCursor((170 - w) / 2, 5);
+        tft.print(modeStr);
+      }
     }
     // Version einblenden (klein, horizontal zentriert im unteren Drittel, nur 5 Sekunden)
     // Globale Variablen für Version-Ausblendung am Ende von updateDisplay
@@ -12988,7 +12998,7 @@ void updateDisplay(){
           tft.setTextSize(1);
           tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
         }
-        tft.setCursor((w <= 170) ? ((170 - w) / 2) : 0, y);
+        tft.setCursor(5, y);  // linksbuendig
         tft.print(word);
         y += (h + 8);  // Zeilenhoehe + Abstand
         wordLines++;
@@ -12998,7 +13008,7 @@ void updateDisplay(){
       // MAC Adresse
       tft.setTextSize(1);
       tft.getTextBounds(macStr, 0, 0, &x1, &y1, &w, &h);
-      tft.setCursor((w <= 170) ? ((170 - w) / 2) : 0, y);
+      tft.setCursor(5, y);  // linksbuendig
       tft.print(macStr);
 
       // Leerzeile
@@ -13014,7 +13024,7 @@ void updateDisplay(){
         tft.setTextSize(1);
         tft.getTextBounds(distBig, 0, 0, &x1, &y1, &w, &h);
       }
-      tft.setCursor((w <= 170) ? ((170 - w) / 2) : 0, y);
+      tft.setCursor(5, y);  // linksbuendig
       tft.print(distBig);
 
       lastAlarmHeader = headerSig;
@@ -13025,7 +13035,7 @@ void updateDisplay(){
 
   // Geräte-Liste - abhängig vom verfügbaren Platz
   int lineHeight = 11;  // Kompakt aber lesbar, direkt nacheinander ohne Abstand
-  int startY = gAlarmActive ? ALARM_HEADER_H : 30;
+  int startY = gAlarmActive ? ALARM_HEADER_H : (modeTwoLinesLeft ? 62 : 30);
   // Extra Leerzeile (kleine Schrift) im Normal-Screen zwischen Überschrift und Device-Liste:
   // gilt für Search (LEARN) und DontPanik (ARMED ohne Alarm). Alarm-Screen bleibt unverändert.
   if (!gAlarmActive) startY += lineHeight;
