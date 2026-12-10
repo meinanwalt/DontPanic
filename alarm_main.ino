@@ -205,12 +205,12 @@ static const uint32_t BLE_MIN_PACKETS_FOR_HIGH = 5;  // Mindestens 5 Pakete in 1
 // ================== Thermal Throttle ==================
 // FIX: Thermischer Schutz — verhindert Überhitzung bei Dauerbetrieb
 // ESP32 interner Temperatursensor (approximativ, ±5°C)
-// Bei >55°C: BLE→LOW, DJI-Promiscuous pausiert, WiFi-Scan pausiert
-// Bei >60°C: LED-Warnung, Display zeigt "HOT"
-// Bei <50°C: Normalbetrieb wieder aufgenommen
-static const float THERMAL_TEMP_WARN    = 55.0f;   // °C — Throttle aktivieren
-static const float THERMAL_TEMP_CRITICAL = 60.0f;  // °C — Notfallmodus
-static const float THERMAL_TEMP_RESUME  = 50.0f;   // °C — Throttle deaktivieren
+// Bei >60°C (Die-Temp!): BLE→LOW, DJI-Promiscuous pausiert, WiFi-Scan pausiert
+// Bei >70°C: LED-Warnung, Display zeigt "HOT"
+// Bei <55°C: Normalbetrieb wieder aufgenommen (Hysterese 5°)
+static const float THERMAL_TEMP_WARN    = 60.0f;   // °C — Throttle aktivieren (Die-Temp! Gehäuse ist kühler)
+static const float THERMAL_TEMP_CRITICAL = 70.0f;  // °C — Notfallmodus
+static const float THERMAL_TEMP_RESUME  = 55.0f;   // °C — Throttle deaktivieren (muss über Normal-Die-Temp liegen!)
 static bool gThermalThrottled = false;
 static bool gThermalCritical = false;
 static uint32_t gThermalLastCheckMs = 0;
@@ -665,6 +665,27 @@ static void addLogLine(const String& s){ Serial.println(s); }
 
 // ================== BLE ===========================
 NimBLEScan* gScan=nullptr;
+
+// ---- Race-freie BLE-Snapshot-Kette ----
+// getResults() liefert flache Pointer in NimBLE-internen Speicher, den der BLE-Task
+// parallel umschreibt -> halb geschriebene Strings -> Heap-Overflow -> Resets.
+// LÖSUNG: IM Callback kopieren (dort ist das Objekt stabil), der Loop verarbeitet
+// NUR noch unsere eigenen Kopien. getResults() wird nie wieder angefasst.
+static SemaphoreHandle_t gBleSnapMutex = nullptr;
+static std::vector<NimBLEAdvertisedDevice> gBleSnapshot;
+
+class BleSnapCallbacks : public NimBLEScanCallbacks {
+  void onResult(const NimBLEAdvertisedDevice* dev) override {
+    if (!dev || !gBleSnapMutex) return;
+    if (xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
+      if (gBleSnapshot.size() < 256) {
+        gBleSnapshot.push_back(*dev);  // TIEFE Kopie — eigener Speicher
+      }
+      xSemaphoreGive(gBleSnapMutex);
+    }
+  }
+};
+static BleSnapCallbacks gBleSnapCb;
 
 // ---- Apple type classification ----
 static bool isAppleContinuityType(uint8_t t){
@@ -13549,6 +13570,8 @@ void setup() {
   gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
   gScan->setActiveScan(BLE_ACTIVE_SCAN);
   gScan->setDuplicateFilter(!BLE_WANT_DUPES);
+  gBleSnapMutex = xSemaphoreCreateMutex();
+  gScan->setScanCallbacks(&gBleSnapCb, true);  // true = auch Updates/Duplikate
   gScan->start(0, false);  // 0 = unbegrenzt, false = nicht fortsetzen
   delay(200);  // Kurz warten damit BLE startet
   gBleLastActivityMs = millis();  // Initialisiere Aktivitäts-Tracking
@@ -13751,65 +13774,30 @@ void loop() {
         return;
       }
       
-      // Heap-Integrität prüfen VOR BLE-Verarbeitung
-      if (!heap_caps_check_integrity_all(true)) {
-        Serial.println("[HEAP] CORRUPT VOR BLE-Verarbeitung!");
-        // Nicht weiter verarbeiten — Heap ist bereits korrupt
-        gScan->clearResults();
-        lastBleProcess = now;
-        return;
+      // Snapshot abholen — im Callback tief kopiert, KEINE NimBLE-Objekte hier!
+      std::vector<NimBLEAdvertisedDevice> localSnap;
+      if (gBleSnapMutex &&
+          xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+        localSnap.swap(gBleSnapshot);
+        xSemaphoreGive(gBleSnapMutex);
       }
-      
-      NimBLEScanResults foundDevices = gScan->getResults();
-      
-      // Heap-Integrität prüfen NACH getResults()
-      if (!heap_caps_check_integrity_all(true)) {
-        Serial.println("[HEAP] CORRUPT NACH getResults()!");
-        gScan->clearResults();
-        lastBleProcess = now;
-        return;
-      }
-      
-      int count = foundDevices.getCount();
+      int count = (int)localSnap.size();
       
       // Debug: Logge BLE-Status gelegentlich
       static uint32_t lastBleStatusLog = 0;
       if ((int32_t)(now - lastBleStatusLog) >= 10000) {  // Alle 10 Sekunden
-        addLogLine("BLE Status: " + String(count) + " Ergebnisse im Buffer");
+        addLogLine("BLE Status: " + String(count) + " Pakete im Snapshot");
         lastBleStatusLog = now;
       }
       
-      if (count > 0 && count < 200) {  // Nur wenn nicht zu viele (verhindert Überlauf)
-        // ALLE Pakete verarbeiten (nicht nur 30!)
-        // Leise Sender wie Jabra landen sonst auf den hinteren Plätzen
-        // und werden bei jedem Takt weggeworfen.
-        for (int i = 0; i < count; i++) {
-          const NimBLEAdvertisedDevice* src = foundDevices.getDevice(i);
-          if (src) {
-            // TIEFE Kopie: getResults() liefert nur flache Pointer auf NimBLE-interne
-            // Objekte, die der BLE-Task parallel updatet/ersetzt. Ohne Kopie lesen wir
-            // halb geschriebene Strings -> Heap-Overflow -> Garbage-Output + Resets!
-            NimBLEAdvertisedDevice localCopy = *src;
-            handleBleDevice(&localCopy);
-          }
-        }
-        // Heap-Check EINMAL nach dem Takt (nicht pro Gerät — ist viel zu langsam)
-        if (!heap_caps_check_integrity_all(true)) {
-          Serial.printf("[HEAP] CORRUPT NACH BLE-Takt (%d Geräte)!\n", count);
-        }
-        // Ergebnisse NACH Verarbeitung IMMER löschen
-        // Sonst sammelt sich der Buffer an und neue Geräte (z.B. Jabra)
-        // landen am Ende der Liste und werden nie verarbeitet!
-        gScan->clearResults();
-      } else if (count >= 200) {
-        // Zu viele Ergebnisse - alle löschen um Memory zu sparen
-        addLogLine("WARNUNG: Zu viele BLE Ergebnisse (" + String(count) + "), lösche alle");
-        gScan->clearResults();
+      // ALLE Pakete verarbeiten — alles sind unsere eigenen Kopien
+      for (int i = 0; i < count; i++) {
+        handleBleDevice(&localSnap[i]);
       }
       
-      // Heap-Integrität prüfen NACH BLE-Verarbeitung
+      // Heap-Canary einmal pro Takt
       if (!heap_caps_check_integrity_all(true)) {
-        Serial.println("[HEAP] CORRUPT NACH BLE-Verarbeitung!");
+        Serial.printf("[HEAP] CORRUPT NACH BLE-Takt (%d Geräte)!\n", count);
       }
       
       lastBleProcess = now;
