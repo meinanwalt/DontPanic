@@ -10153,7 +10153,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
           }
         }
         if(deviceType == 0x08) return "Hey Siri";
-        if(deviceType == 0x09) return "AirPlay Ziel";
+        if(deviceType == 0x09) return "Apple AirPlay";
         if(deviceType == 0x0A) return "AirPlay Quelle";
         if(deviceType == 0x0B) return "Apple Pencil";
         if(deviceType == 0x0C) return "Apple Handoff";  // iPhone/iPad/Mac
@@ -11027,7 +11027,7 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
 
       // Continuity vorhanden aber kein Device-Type → als "Apple (Continuity)" anzeigen
       if (hasContinuity) {
-        return "Apple (Continuity)";
+        return "Apple Continuity";
       }
       // AirPods über GAP-Name (und optional iBeacon-Prefix) erkennen
       // Hinweis: iBeacon alleine ist nicht exklusiv für AirPods, daher nur als Unterstützung nutzen.
@@ -12749,6 +12749,8 @@ void checkLd1020Sensor() {
 #define DJI_ORANGE 0xFD20
 // Violett für Apple-Geräte (RGB565: R=160, G=0, B=160 = 0x8010)
 #define APPLE_VIOLET 0x8010
+// Blau für Microsoft (Testphase, Marke #00A4EF -> RGB565)
+#define MICROSOFT_BLUE 0x053F
 // Helles Grau für LEARN-Modus Start (RGB565: RGB(128, 128, 128))
 // Berechnung: R=128>>3=16, G=128>>2=32, B=128>>3=16
 // RGB565 = (16<<11) | (32<<5) | 16 = 0x8000 | 0x0400 | 0x10 = 0x8410
@@ -13322,6 +13324,8 @@ void updateDisplay(){
           deviceTextColor = TURQUOISE;
         } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
           deviceTextColor = DJI_ORANGE;
+        } else if (displayName.indexOf("Microsoft") >= 0 || deviceName.indexOf("Microsoft") >= 0) {
+          deviceTextColor = MICROSOFT_BLUE;  // testweise blau (Peters Wunsch)
         } else if (isAppleDisplayLabel(displayName) || isAppleDisplayLabel(deviceName) || isAppleDisplayLabel(originalName)) {
           deviceTextColor = APPLE_VIOLET;  // die ganze Apfelwelt lila (Peters Design)
         } else if (looksLikeMacLine) {
@@ -13419,6 +13423,8 @@ void updateDisplay(){
             deviceTextColor = TURQUOISE;
           } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
             deviceTextColor = DJI_ORANGE;
+          } else if (displayName.indexOf("Microsoft") >= 0 || deviceName.indexOf("Microsoft") >= 0) {
+            deviceTextColor = MICROSOFT_BLUE;  // testweise blau (Peters Wunsch)
           } else if (isAppleDisplayLabel(displayName) || isAppleDisplayLabel(deviceName) || isAppleDisplayLabel(originalName)) {
             deviceTextColor = APPLE_VIOLET;  // die ganze Apfelwelt lila (Peters Design)
           } else if (looksLikeMacLine) {
