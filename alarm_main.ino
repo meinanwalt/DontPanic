@@ -12969,7 +12969,8 @@ void updateDisplay(){
   uint16_t modeTextColor = defaultTextColor;  // Standard-Textfarbe
   bool modeTwoLinesLeft = false;  // "Dont" / "Panic" linksbuendig, je eigene Zeile
   if (gMode == MODE_LEARN) {
-    modeStr = "Searchin";
+    modeStr = "Searching+field";  // zwei Zeilen wie "Don't/Panic"
+    modeTwoLinesLeft = true;
   } else if (!gAlarmActive) {
     modeStr = "DontPanic";  // ARMED ohne Alarm
     modeTextColor = DARK_ORANGE;  // DontPanic in Alarm-Hintergrundfarbe (Orange)
@@ -12987,11 +12988,11 @@ void updateDisplay(){
       tft.setTextSize(3);
       tft.setTextColor(modeTextColor, bgColor);  // Verwende spezielle Farbe für Mode-Text
       if (modeTwoLinesLeft) {
-        // "Don't" / "Panic" - beide Wörter linksbündig, je eigene Zeile
+        // Zwei Wörter linksbündig, je eigene Zeile
         tft.setCursor(5, 5);
-        tft.print("Don't");
+        tft.print(gMode == MODE_LEARN ? "Searchin" : "Don't");
         tft.setCursor(5, 33);
-        tft.print("Panic");
+        tft.print(gMode == MODE_LEARN ? "field" : "Panic");
       } else {
         int16_t x1, y1;
         uint16_t w, h;
