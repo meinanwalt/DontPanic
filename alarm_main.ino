@@ -768,7 +768,8 @@ static String randomMacLabel(const String& mac) {
 static bool isProfiVendor(const String& s) {
   return s.indexOf("Hytera") >= 0 || s.indexOf("Sepura") >= 0 ||
          s.indexOf("Harris") >= 0  || s.indexOf("Getac") >= 0 ||
-         s.indexOf("Axon") >= 0    || s.indexOf("Tait") >= 0;
+         s.indexOf("Axon") >= 0    || s.indexOf("Tait") >= 0 ||
+         s.indexOf("WatchGuard") >= 0 || s.indexOf("Rohde") >= 0;
 }
 
 // ---- Kritische Labels (Peters Design-Update): ROT, bleiben länger sichtbar ----
@@ -786,6 +787,17 @@ static bool isCriticalLabel(const String& s) {
 // IEEE OUI Database: Die ersten 3 Bytes einer MAC-Adresse identifizieren den Hersteller
 struct OuiEntry { const char* oui; const char* display; };
 static const OuiEntry kOuiMap[] = {
+  // === KRITISCH: Behörden-/Einsatz-Ausrüstung (Peters Base-Rate-Logik) ===
+  // IEEE OUI Registry, gegriffen 2026-12-11. Wer benutzt das sonst?
+  {"64:69:BC","Hytera"},   {"9C:06:6E","Hytera"},
+  {"00:1E:96","Sepura"},   {"00:0D:CA","Tait"},
+  {"00:17:F3","Harris"},   {"00:06:EC","Harris"},   {"00:00:C3","Harris"},
+  {"00:25:DF","Axon"},     {"00:1D:96","WatchGuard Video"},
+  {"00:A0:57","Rohde & Schwarz"},
+  {"00:04:7D","Motorola Solutions"}, {"00:1F:92","Motorola Solutions"},
+  {"00:18:85","Motorola Solutions"}, {"4C:CC:34","Motorola Solutions"},
+  {"10:74:6F","Motorola Solutions"}, {"B8:E2:8C","Motorola Solutions"},
+  {"9C:86:2B","Motorola Solutions"}, {"48:2C:EA","Motorola Business Radios"},
   {"E8:0A:B9","Cisco Systems Inc"},
   {"F0:1B:24","zte corporation"},
   {"B8:4C:87","IEEE Registration Au"},
