@@ -819,6 +819,17 @@ static bool isCriticalLabel(const String& s) {
          s.indexOf("BOS-Indiz") >= 0 || isProfiVendor(s);
 }
 
+// ---- Apple-Labels fuer die LILA-Darstellung (Peters Design) ----
+// Lila = die ganze Apfelwelt. Türkis bleibt den Trackern vorbehalten.
+static bool isAppleDisplayLabel(const String& s) {
+  return s.indexOf("Apple") >= 0 || s.indexOf("iPhone") >= 0 || s.indexOf("iPad") >= 0 ||
+         s.indexOf("iPod") >= 0 || s.indexOf("AirPods") >= 0 || s.indexOf("Beats") >= 0 ||
+         s.indexOf("Watch getragen") >= 0 || s.indexOf("Uhr am Arm") >= 0 ||
+         s.indexOf("FindMy") >= 0 || s.indexOf("iBeacon") >= 0 || s.indexOf("AirPlay") >= 0 ||
+         s.indexOf("HomePod") >= 0 || s.indexOf("Pencil") >= 0 || s.indexOf("AirPrint") >= 0 ||
+         s.indexOf("AirDrop") >= 0;
+}
+
 // ---- Eindeutige Apple-Labels duerfen warnen (Peters neue Policy) ----
 // Frueher: Apple nie alarmrelevant, weil 'Apple' zu nebelig war.
 // Jetzt: Continuity-Katalog liefert KLASSE + AKTIVITAET -> wenn wir das
@@ -10174,7 +10185,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
               case 0x03: return "iPhone (ruhig)";
               case 0x05: return "iPhone (Audio)";
               case 0x07: return "iPhone (aktiv)";
-              case 0x0A: return "Uhr am Arm (aktiv)";  // Aktivitaet, NICHT zwingend die Uhr selbst!
+              case 0x0A: return "Apple Watch getragen";  // Aktivitaet: Uhr am Handgelenk
               case 0x0B: return "iPhone (frisch genutzt)";
               case 0x0D: return "iPhone (faehrt)";
               case 0x0E: return "iPhone (Telefonat)";
@@ -10183,7 +10194,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
           }
           return "Apple Nearby";
         }
-        if(deviceType == 0x12) return "FindMy Geraet";
+        if(deviceType == 0x12) return "Apple FindMy";
         // Unbekannter Subtyp: faellt durch zum Debug-Log unten
         
         // Unbekannter Device-Typ - logge für Debugging und Forschung
@@ -13311,8 +13322,8 @@ void updateDisplay(){
           deviceTextColor = TURQUOISE;
         } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
           deviceTextColor = DJI_ORANGE;
-        } else if (displayName.indexOf("Apple") >= 0 || deviceName.indexOf("Apple") >= 0 || originalName.indexOf("Apple") >= 0) {
-          deviceTextColor = APPLE_VIOLET;
+        } else if (isAppleDisplayLabel(displayName) || isAppleDisplayLabel(deviceName) || isAppleDisplayLabel(originalName)) {
+          deviceTextColor = APPLE_VIOLET;  // die ganze Apfelwelt lila (Peters Design)
         } else if (looksLikeMacLine) {
           deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : MAC_GRAY;
         }
@@ -13408,8 +13419,8 @@ void updateDisplay(){
             deviceTextColor = TURQUOISE;
           } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
             deviceTextColor = DJI_ORANGE;
-          } else if (displayName.indexOf("Apple") >= 0 || deviceName.indexOf("Apple") >= 0 || originalName.indexOf("Apple") >= 0) {
-            deviceTextColor = APPLE_VIOLET;
+          } else if (isAppleDisplayLabel(displayName) || isAppleDisplayLabel(deviceName) || isAppleDisplayLabel(originalName)) {
+            deviceTextColor = APPLE_VIOLET;  // die ganze Apfelwelt lila (Peters Design)
           } else if (looksLikeMacLine) {
             deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : MAC_GRAY;
           }
