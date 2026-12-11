@@ -10152,7 +10152,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
             case 0x2012: mn = "Beats Fit Pro"; break;
             case 0x2013: mn = "AirPods 3"; break;
             case 0x2014: mn = "AirPods Pro 2"; break;
-            default:     mn = "Fakepods/Beats"; break;  // unbekannte Modell-ID = Fake oder exotischer Beats
+            default:     mn = "Fake AirPods"; break;  // unbekannte Modell-ID = Fake (oder neues Apple-Modell nachtragen!)
           }
           // Zustand + Akku (Peters Vision: 'AirPods Pro 2 Ohr 70/80/60')
           if(i + 8 < len) {
