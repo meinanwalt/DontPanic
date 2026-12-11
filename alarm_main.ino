@@ -12954,6 +12954,7 @@ void updateDisplay(){
   // WICHTIG: Wenn wir aus dem Alarm zurückkommen, darf das Löschen des Alarm-Headers
   // nicht den gerade gezeichneten Mode-Text übermalen. Deshalb: vor dem Mode-Rendering löschen.
   static const int ALARM_HEADER_H = 104;  // Kopf: Name (Size 2) + MAC-Zeile + Rand
+  static int alarmHeaderBottom = ALARM_HEADER_H;  // tatsaechliche Kopf-Hoehe (Name kann 1-3 Zeilen haben)
   if (!gAlarmActive && lastAlarmHeader.length() > 0) {
     tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
     lastAlarmHeader = "";
@@ -13122,6 +13123,14 @@ void updateDisplay(){
         tft.print(macBig);
       }
 
+      // Kein sinnloses Orange unter der MAC: Kopf endet genau unter dem Inhalt
+      int contentBottom = 5 + nameRows * 24 + 28;
+      if (contentBottom > ALARM_HEADER_H) contentBottom = ALARM_HEADER_H;
+      if (contentBottom < ALARM_HEADER_H) {
+        tft.fillRect(0, contentBottom, 170, ALARM_HEADER_H - contentBottom, bgColor);
+      }
+      alarmHeaderBottom = contentBottom;
+
       lastAlarmHeader = headerSig;
     }
   } else {
@@ -13130,7 +13139,7 @@ void updateDisplay(){
 
   // Geräte-Liste - abhängig vom verfügbaren Platz
   int lineHeight = 11;  // Kompakt aber lesbar, direkt nacheinander ohne Abstand
-  int startY = gAlarmActive ? ALARM_HEADER_H : (modeTwoLinesLeft ? 62 : 30);
+  int startY = gAlarmActive ? alarmHeaderBottom : (modeTwoLinesLeft ? 62 : 30);
   // Extra Leerzeile (kleine Schrift) im Normal-Screen zwischen Überschrift und Device-Liste:
   // gilt für Search (LEARN) und DontPanik (ARMED ohne Alarm). Alarm-Screen bleibt unverändert.
   if (!gAlarmActive) startY += lineHeight;
