@@ -741,6 +741,22 @@ static const CompanyEntry kCompanyMap[] = {
 };
 
 #include "company_db.h"  // automatisch generierte BT-SIG-Firmendatenbank (3407 Eintraege)
+#include "apple_models.h"  // Apple Modell-Identifiers (ipsw.me, 296 Geraete)
+
+// "iPhone14,2" -> "iPhone 13 Pro" (falls bekannt; sonst leer)
+static String lookupAppleModel(const String& ident) {
+  if (ident.length() < 4) return "";
+  const char* key = ident.c_str();
+  int lo = 0, hi = (int)kAppleModelCount - 1;
+  while (lo <= hi) {
+    int mid = (lo + hi) / 2;
+    int cmp = strcmp(kAppleModels[mid].ident, key);
+    if (cmp == 0) return String(kAppleModels[mid].name);
+    else if (cmp < 0) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return "";
+}
 
 static bool lookupCompany(uint16_t cid, String &nameOut, String &displayOut, bool &suppressOut) {
   for (size_t i = 0; i < sizeof(kCompanyMap)/sizeof(kCompanyMap[0]); ++i) {
@@ -11465,7 +11481,9 @@ static String readDeviceInformationService(const String& macAddress) {
     if(pChar && pChar->canRead()) {
       std::string value = pChar->readValue();
       if(value.length() > 0) {
-        cache.modelNumber = String(value.c_str());
+        String mn = String(value.c_str());
+        String friendly = lookupAppleModel(mn);  // "iPhone14,2" -> "iPhone 13 Pro"
+        cache.modelNumber = (friendly.length() > 0) ? friendly : mn;
       }
     }
     
