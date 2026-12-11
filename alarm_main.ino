@@ -12953,7 +12953,7 @@ void updateDisplay(){
 
   // WICHTIG: Wenn wir aus dem Alarm zurückkommen, darf das Löschen des Alarm-Headers
   // nicht den gerade gezeichneten Mode-Text übermalen. Deshalb: vor dem Mode-Rendering löschen.
-  static const int ALARM_HEADER_H = 116;  // Kopf wie DontPanic-Block: 3 Zeilen Geraet + MAC-Zeile
+  static const int ALARM_HEADER_H = 104;  // Kopf: Name (Size 2) + MAC-Zeile + Rand
   if (!gAlarmActive && lastAlarmHeader.length() > 0) {
     tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
     lastAlarmHeader = "";
@@ -13069,40 +13069,43 @@ void updateDisplay(){
       int16_t x1, y1;
       uint16_t w, h;
 
-      // Geraetename: je Wort eine Zeile, TextSize 3 wie "Don't/Panic",
-      // linke 3/4 des Blocks (122px)
+      // Geraetename: TextSize 2 wie die MAC (Peters Vorschlag — lange Namen
+      // wie "Jabra Evolve2 85" passen dann auf weniger Zeilen), Wortumbruch
+      // in max 3 Zeilen: Zeile 1 laesst rechts Platz fuer die Distanz.
       tft.setTextColor(alarmTextColor, alarmBg);
       String remaining = deviceName;
       int wordLines = 0;
+      int lineW = 0;
+      int lineLimit = 100;  // Zeile 1: Platz fuer Distanz rechts
       while (remaining.length() > 0 && wordLines < 3) {
         int sp = remaining.indexOf(' ');
         String word = (sp >= 0) ? remaining.substring(0, sp) : remaining;
         remaining = (sp >= 0) ? remaining.substring(sp + 1) : "";
         if (word.length() == 0) continue;
 
-        tft.setTextSize(3);  // wie "Don't/Panic"
+        tft.setTextSize(2);
         tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
-        if (w > 122) {
-          tft.setTextSize(2);
-          tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
-        }
-        if (w > 122) {
+        if (w > lineLimit) {  // Einzelwort zu breit? Kleiner
           tft.setTextSize(1);
           tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
         }
-        tft.setCursor(5, 5 + wordLines * 28);  // linksbuendig
+        if (lineW + w > lineLimit && lineW > 0) {  // Umbruch
+          wordLines++;
+          lineW = 0;
+          lineLimit = 160;  // Folgezeilen duerfen breiter sein
+          if (wordLines >= 3) break;
+        }
+        tft.setCursor(5 + lineW, 5 + wordLines * 24);
         tft.print(word);
-        wordLines++;
+        lineW += w + 12;  // Wort + Abstand
       }
+      int nameRows = (wordLines == 0) ? 1 : (lineW > 0 ? wordLines + 1 : wordLines);
 
-      // Distanz rechts — wie das Wort "Radar" auf der DontPanic-Seite
+      // Distanz rechts oben — wie das Wort "Radar" auf der DontPanic-Seite.
+      // Bewusst NICHT gross: RSSI-Distanz ist ein Richtwert, keine Wahrheit.
       tft.setTextSize(2);
       tft.getTextBounds(distStr, 0, 0, &x1, &y1, &w, &h);
-      if (w > 40) {
-        tft.setTextSize(1);
-        tft.getTextBounds(distStr, 0, 0, &x1, &y1, &w, &h);
-      }
-      tft.setCursor(168 - w, 37);  // rechts, Hoehe der mittleren Wortzeile
+      tft.setCursor(168 - w, 7);
       tft.print(distStr);
 
       // MAC gross — ohne Doppelpunkte, damit TextSize 2 auf 170px passt
@@ -13115,7 +13118,7 @@ void updateDisplay(){
           tft.setTextSize(1);
           tft.getTextBounds(macBig, 0, 0, &x1, &y1, &w, &h);
         }
-        tft.setCursor(5, 91);  // unter der Geraetename-Zeile
+        tft.setCursor(5, 5 + nameRows * 24);  // direkt unter dem Namen
         tft.print(macBig);
       }
 
