@@ -13007,6 +13007,8 @@ void updateDisplay(){
   static int lastDeviceCount = -1;
   
   // Bestimme aktuellen Modus-String für Vergleich
+  static const int ALARM_HEADER_H = 104;  // Kopf: Name (Size 2) + MAC-Zeile + Rand
+  static int alarmHeaderBottom = ALARM_HEADER_H;  // tatsaechliche Kopf-Hoehe (Name kann 1-3 Zeilen haben)
   String currentModeStr;
   if (gMode == MODE_LEARN) {
     currentModeStr = "Searching+field";  // MUSS exakt zu modeStr unten passen (sonst Flackern!)
@@ -13033,7 +13035,16 @@ void updateDisplay(){
     if (gAlarmActive) {
       addLogLine("Display: Alarm-Hintergrundfarbe = 0x" + String(bgColor, HEX) + " (DARK_ORANGE sollte 0xFC00 sein)");
     }
-    tft.fillScreen(bgColor);
+    if (!gAlarmActive && lastAlarmState) {
+      // ALARM -> DontPanic: KEIN fillScreen! Der Wisch waere sichtbar,
+      // weil der orangene Kopf von oben nach unten verschwindet (wirkt
+      // langsam). Stattdessen Kopf-Bereich sofort loeschen und den
+      // Listen-Bereich schwarz-auf-schwarz (unsichtbar) vorbereiten.
+      tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
+      tft.fillRect(0, ALARM_HEADER_H, 170, 320 - ALARM_HEADER_H, bgColor);
+    } else {
+      tft.fillScreen(bgColor);
+    }
     lastBgColor = bgColor;
     lastAlarmState = gAlarmActive;
     // Reset alle Cached-Werte bei Full-Redraw
@@ -13050,8 +13061,6 @@ void updateDisplay(){
 
   // WICHTIG: Wenn wir aus dem Alarm zurückkommen, darf das Löschen des Alarm-Headers
   // nicht den gerade gezeichneten Mode-Text übermalen. Deshalb: vor dem Mode-Rendering löschen.
-  static const int ALARM_HEADER_H = 104;  // Kopf: Name (Size 2) + MAC-Zeile + Rand
-  static int alarmHeaderBottom = ALARM_HEADER_H;  // tatsaechliche Kopf-Hoehe (Name kann 1-3 Zeilen haben)
   if (!gAlarmActive && lastAlarmHeader.length() > 0) {
     tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
     lastAlarmHeader = "";
