@@ -12912,7 +12912,7 @@ void updateDisplay(){
   // Bestimme aktuellen Modus-String für Vergleich
   String currentModeStr;
   if (gMode == MODE_LEARN) {
-    currentModeStr = "Searchin";
+    currentModeStr = "Searching+field";  // MUSS exakt zu modeStr unten passen (sonst Flackern!)
   } else if (gAlarmActive) {
     currentModeStr = "";  // Bei Alarm kein Mode-Text
   } else {
