@@ -13326,17 +13326,8 @@ void updateDisplay(){
           displayName = "AirTag x" + String(devices[i].count);
         }
         
-        // Debug: Logge Apple-Geräte
-        String nameLower = displayName;
-        nameLower.toLowerCase();
-        if (nameLower.indexOf("apple") >= 0 || originalName.indexOf("Apple") >= 0) {
-          addLogLine("DISPLAY APPLE: Index=" + String(i) + 
-                     " Original='" + originalName + 
-                     "' DeviceName='" + deviceName + 
-                     "' DisplayName='" + displayName + 
-                     "' YPos=" + String(yPos) + 
-                     " RSSI=" + String(devices[i].rssi));
-        }
+        // (Debug-Logging 'DISPLAY APPLE' entfernt: es lief PRO ZEILE im
+        //  Redraw und hat den Rahmen spuerbar aufgehalten = 'Aufbau von oben')
         
         // Farbe bestimmen
         tft.setTextSize(1);
