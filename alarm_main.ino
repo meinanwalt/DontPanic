@@ -10132,25 +10132,47 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
         if(deviceType == 0x06) return "HomeKit";
         if(deviceType == 0x07) {
           // Proximity Pairing: AirPods/Beats, Modell = uint16 LE bei +2
+          // Layout: [Modell:2] [Status] [Akku1] [Akku2] [Deckel] [Farbe]
+          // Akku-Nibbles = Zehnerschritte in % (0-10), 0x0F = nicht vorhanden
           uint16_t model = 0;
           if(i + 6 < len) model = (uint16_t)data[i + 5] | ((uint16_t)data[i + 6] << 8);
+          String mn;
           switch(model) {
-            case 0x2002: return "AirPods";
-            case 0x2003: return "Powerbeats 3";
-            case 0x2005: return "BeatsX";
-            case 0x2006: return "Beats Solo 3";
-            case 0x200A: return "AirPods Max";
-            case 0x200B: return "Powerbeats Pro";
-            case 0x200C: return "Beats Solo Pro";
-            case 0x200E: return "AirPods Pro";
-            case 0x200F: return "AirPods 2";
-            case 0x2010: return "Beats Flex";
-            case 0x2011: return "Beats Studio Buds";
-            case 0x2012: return "Beats Fit Pro";
-            case 0x2013: return "AirPods 3";
-            case 0x2014: return "AirPods Pro 2";
-            default:     return "AirPods/Beats";
+            case 0x2002: mn = "AirPods"; break;
+            case 0x2003: mn = "Powerbeats 3"; break;
+            case 0x2005: mn = "BeatsX"; break;
+            case 0x2006: mn = "Beats Solo 3"; break;
+            case 0x200A: mn = "AirPods Max"; break;
+            case 0x200B: mn = "Powerbeats Pro"; break;
+            case 0x200C: mn = "Beats Solo Pro"; break;
+            case 0x200E: mn = "AirPods Pro"; break;
+            case 0x200F: mn = "AirPods 2"; break;
+            case 0x2010: mn = "Beats Flex"; break;
+            case 0x2011: mn = "Beats Studio Buds"; break;
+            case 0x2012: mn = "Beats Fit Pro"; break;
+            case 0x2013: mn = "AirPods 3"; break;
+            case 0x2014: mn = "AirPods Pro 2"; break;
+            default:     mn = "AirPods/Beats"; break;
           }
+          // Zustand + Akku (Peters Vision: 'AirPods Pro 2 Ohr 70/80/60')
+          if(i + 8 < len) {
+            uint8_t st = data[i + 7];
+            uint8_t b1 = data[i + 8];
+            uint8_t b2 = (i + 9 < len) ? data[i + 9] : 0x0F;
+            String zustand;
+            if((st & 0x0F) == 0x0B)      zustand = "Ohr";   // beide im Ohr
+            else if((st & 0x70) == 0x70) zustand = "Case";  // im Case
+            else                          zustand = "aus";  // draussen
+            auto pct = [](uint8_t nib) -> int { return (nib <= 10) ? nib * 10 : -1; };
+            int l = pct(b1 & 0x0F), r = pct(b1 >> 4), c = pct(b2 & 0x0F);
+            char buf[28];
+            snprintf(buf, sizeof(buf), " %s %d/%d/%d", zustand.c_str(), l, r, c);
+            String bat = String(buf);
+            bat.replace("/-1", "/?");  // fehlende Nibbles ehrlich als ? zeigen
+            if(bat.endsWith(" ?")) bat = bat.substring(0, bat.length() - 2);
+            return mn + bat;
+          }
+          return mn;
         }
         if(deviceType == 0x08) return "Hey Siri";
         if(deviceType == 0x09) return "Apple AirPlay";
@@ -11804,10 +11826,15 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
   }
 
   // Alarm-Trigger-Logik
+  // PETERS VISION-REGEL: 'Wir wollen Personen finden, an ihren Devices.'
+  // Die Label-Whitelist war zu grob: nach dem ersten 'iPhone (ruhig)'
+  // waeren alle weiteren ruhigen iPhones dauerhaft stumm — aber das sind
+  // NEUE Menschen. Neue Person = neue MAC = neuer Alarm. Deshalb sperren
+  // nur noch MAC-Whitelist + Mute; die Label-Whitelist bleibt fuer LEARN
+  // und die Diagnose erhalten.
   if (gMode == MODE_ARMED
       && alarmRelevant
       && !inWhitelist(mac)
-      && !inLabelWhitelist(label)
       && !isDeviceMuted(label)
       && emaGet(label) >= BLE_ALARM_RSSI_DBM
       && gConsecStrongHits[normLabelKey(label)] >= ALARM_MIN_CONSEC_HITS)
