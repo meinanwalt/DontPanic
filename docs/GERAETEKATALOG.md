@@ -93,6 +93,13 @@ Teilung, 0x09 iOS Setup, 0x0C Apple Pay!, 0x0F Anruf angenommen,
 - Smart Home: 0x1815 Automation IO, 0xFCD2 BTHome, HomeKit 0x06
 - Medizin: 0x1808/0x1809/0x1810
 
+## Aufgeloeste Company-IDs aus eigener Feldarbeit (Karlsruhe, 2026-12-11)
+- 0x00C4 = LG Electronics (DS80QY(185) = Soundbar/TV der Nachbarn)
+- 0x0969 = Woan Technology (Shenzhen) — Smart-Home; sendet EIGENE MAC im
+  Manufacturer-Data + Service-UUID 0xFD3D -> Erkennung trotz RandomMAC!
+- 0x06D0 = Etekcity Corporation (CAF-DC111S Bremslicht, Core200s Speaker;
+  gleicher Modul-Lieferant)
+
 ## Umsetzungsideen für DontPanik
 1. Nearby-Info-Aktivität in Log/Display: "iPhone (fährt Auto)" — der
    digitale Footprint im Klartext. RSSI-Verlauf + Aktivität = Person sieht

@@ -700,6 +700,9 @@ struct CompanyEntry { uint16_t cid; const char* name; const char* display; bool 
 static const CompanyEntry kCompanyMap[] = {
   {0x004C,"Apple, Inc.","Apple",true},      // Apple
   {0x0075,"Samsung Electronics","Samsung",false},  // Samsung
+  {0x00C4,"LG Electronics","LG",false},      // LG (aufgeloest 2026-12-11: DS80QY)
+  {0x0969,"Woan Technology","Woan",false},  // Smart-Home, MAC im Payload!
+  {0x06D0,"Etekcity","Etekcity",false},      // Etekcity (CAF-Bremslicht, Core200s)
   {0x02E0,"Fitbit","Fitbit",false},         // Fitbit (alternative Company ID)
   {0x0159,"Xiaomi","Xiaomi",false},         // Xiaomi (alternative Company ID)
   {0x03BB,"Tile","Tile",false},             // Tile (alternative Company ID)
