@@ -100,6 +100,7 @@ uint32_t gStartMs = 0;
 
 // ================== Alarm-State ===================
 bool gAlarmActive = false;
+bool gCriticalAlarm = false;  // Rot-Alarm: kritisches Gerät (Stingray/Hytera/APX...) -> roter Screen, 2x Laufzeit
 uint32_t gAlarmBlinkMs = 0;
 uint32_t gAlarmStartedMs = 0;
 const uint32_t ALARM_BLINK_PERIOD_MS = 250;
@@ -249,6 +250,7 @@ static void addLogLine(const String& s);
 static String toUpperMac(const String& s);
 static String translateMacAddressIfNeeded(const String& label);
 static String readDeviceInformationService(const String& macAddress);
+static bool isCriticalLabel(const String& s);
 
 static void upsertDevice(const String& key,const String& name,const String& kind,int rssi,bool alarmRelevant){
   // Memory-Schutz: Begrenze gActiveDevices auf max 200 Einträge
@@ -745,6 +747,39 @@ static bool lookupCompany(uint16_t cid, String &nameOut, String &displayOut, boo
     }
   }
   return false;
+}
+
+// ---- BLE-Random-Adressen unterteilen (Klarblick-Prinzip) ----
+// Im ersten Oktett einer Random-Adresse ist der Typ kodiert (Bits 7-6):
+// 0b01 = Resolvable Private Address ("WechselMAC", rotierend ~15 min)
+// 0b11 = Static Random (bleibt stabil), 0b00 = Non-Resolvable (bleibt)
+// Eine WechselMAC verrät: Consumer-Gerät mit Privatsphäre-Modus.
+static String randomMacLabel(const String& mac) {
+  if (mac.length() >= 2) {
+    uint8_t b = (uint8_t)strtol(mac.substring(0, 2).c_str(), nullptr, 16);
+    if (((b >> 6) & 0x03) == 0x01) return "WechselMAC " + mac;
+  }
+  return "RandomMAC " + mac;
+}
+
+// ---- Starke Indiz-Hersteller (Base-Rate-Logik, Peters Einsicht) ----
+// Diese Profi-Hersteller kaufen Zivilisten praktisch nie:
+// ihr BLE-Signal ist ein STARKES Indiz auf Behörden-/Einsatz-Ausrüstung.
+static bool isProfiVendor(const String& s) {
+  return s.indexOf("Hytera") >= 0 || s.indexOf("Sepura") >= 0 ||
+         s.indexOf("Harris") >= 0  || s.indexOf("Getac") >= 0 ||
+         s.indexOf("Axon") >= 0    || s.indexOf("Tait") >= 0;
+}
+
+// ---- Kritische Labels (Peters Design-Update): ROT, bleiben länger sichtbar ----
+// Abhör-/Behörden-Ausrüstung. Bewusst grosszügig: lieber einmal rot zu viel.
+static bool isCriticalLabel(const String& s) {
+  return s.indexOf("ABHÖR") >= 0   || s.indexOf("IMSI") >= 0 ||
+         s.indexOf("STINGRAY") >= 0 || s.indexOf("POL-RADIO") >= 0 ||
+         s.indexOf("MOTOROLA") >= 0 || s.indexOf("Motorola") >= 0 ||
+         s.indexOf("APX") >= 0      || s.indexOf("L3HARRIS") >= 0 ||
+         s.indexOf("HARRIS") >= 0   || s.indexOf("Harris") >= 0 ||
+         s.indexOf("BOS-Indiz") >= 0 || isProfiVendor(s);
 }
 
 // ---- OUI (MAC-Adresse ersten 3 Bytes) → Hersteller-Name ----
@@ -9142,8 +9177,8 @@ static String translateMacAddressIfNeeded(const String& label) {
     
     // Kein Hersteller gefunden
     if (isRandom) {
-      // Randomisierte MAC - markiere als "Random MAC"
-      return "RandomMAC " + mac;
+      // Randomisierte MAC - Typ (WechselMAC vs. fest) wird mit angezeigt
+      return randomMacLabel(mac);
     }
 
     // Normale MAC, aber kein Hersteller gefunden:
@@ -11575,7 +11610,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
   if (label.length() == 17 && label.indexOf(':') >= 0) {
     const bool isRandomAddr = (adv->getAddressType() != 0);
     if (isRandomAddr) {
-      label = "RandomMAC " + mac;
+      label = randomMacLabel(mac);
     }
   }
   
@@ -11589,9 +11624,17 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
     }
   }
 
+  // Starke Indiz-Hersteller: seltene Profi-Funk-Ausrüstung (BOS, Sicherheit).
+  // Peters Logik: "wer bitte benutzt das sonst?" -> Label als Indiz kennzeichnen.
+  if (isProfiVendor(label) && label.indexOf("BOS-Indiz") < 0) {
+    label += " (BOS-Indiz)";
+  }
+
   int rssiE = emaUpdate(label, rssi);
 
   bool alarmRelevant = !(isApple || isNonAlarmLabel(label) || isSupp || supByBrand);
+  // Ein BOS-Indiz ist IMMER alarmrelevant — genau dafür sind wir hier.
+  if (label.indexOf("BOS-Indiz") >= 0) alarmRelevant = true;
   
   // Für AirTags: Verwende eindeutige ID aus Payload statt MAC-Adresse
   // AirTags wechseln ihre MAC regelmäßig, daher brauchen wir eine stabile Identifikation
@@ -11696,6 +11739,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
       gAlarmActive    = true;
       gAlarmStartedMs = millis();
       gAlarmBlinkMs   = 0;
+      gCriticalAlarm  = isCriticalLabel(label);  // Rot-Alarm wenn kritisches Gerät
       muteDevice(label, ALARM_DEVICE_MUTE_MS);
       
       // Automatisch zur Whitelist hinzufügen nach Alarm
@@ -12333,6 +12377,7 @@ void processDjiDetection() {
       if (alarmRelevant && !gAlarmActive && gMode == MODE_ARMED) {
         gAlarmActive = true;
         gAlarmStartedMs = now;
+        gCriticalAlarm = false;  // DJI = orangener Alarm
         gLastAlarmInfo = model;
         gLastAlarmMac = String(macC);
         gLastAlarmRssi = snap.rssi;
@@ -12557,6 +12602,7 @@ void checkLd1020Sensor() {
           gAlarmActive = true;
           gAlarmStartedMs = now;
           gAlarmBlinkMs = 0;
+          gCriticalAlarm = false;  // Radar = orangener Alarm
           gLd1020MuteUntilMs = now + LD1020_MUTE_MS;
           gLd1020LastAlarmMs = now;  // Cooldown starten
           addLogLine("== ALARM START (LD1020) == Zustandsänderungen:" + String(gLd1020ConsecHits) + 
@@ -12640,7 +12686,7 @@ void checkLd1020Sensor() {
 #define THERMAL_GRAY_CRIT 0x39E7  // mittelgrau ~23% bei Notfall (>=60°C)
 
 uint16_t getBgColor(){
-  if (gAlarmActive)       return DARK_ORANGE;              // Alarm (dunkles Orange)
+  if (gAlarmActive)       return gCriticalAlarm ? ST77XX_RED : DARK_ORANGE;  // Alarm: orange, kritisch: ROT
 
   // Thermal-Stufen: je wärmer, desto grauer der Hintergrund
   if (gThermalCritical)   return THERMAL_GRAY_CRIT;   // >=60°C Notfallmodus
@@ -13164,10 +13210,10 @@ void updateDisplay(){
                                 (displayName.indexOf(':') >= 0 && displayName.length() >= 8);
         if (displayName.startsWith("\xFFOPEN\xFF")) {
           displayName = displayName.substring(6);
-          deviceTextColor = ST77XX_RED;
+          deviceTextColor = ST77XX_GREEN;  // beruhigend: offenes WLAN (Design-Update)
         } else if (displayName.startsWith("\xFFWEP\xFF")) {
           displayName = displayName.substring(5);
-          deviceTextColor = ST77XX_RED;
+          deviceTextColor = ST77XX_GREEN;
         } else if (displayName.startsWith("AirTag") || deviceName == "AirTag") {
           // AirTags sollen türkis sein (auch bei Gruppierung "AirTag xN")
           deviceTextColor = TURQUOISE;
@@ -13181,11 +13227,9 @@ void updateDisplay(){
         } else if (looksLikeMacLine) {
           deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : MAC_GRAY;
         }
-        // IMSI Catcher / Polizei/Militär in Orange
-        if (displayName.indexOf("ABHÖR") >= 0 || displayName.indexOf("IMSI") >= 0 || 
-            displayName.indexOf("POL-RADIO") >= 0 || displayName.indexOf("MOTOROLA") >= 0 || 
-            displayName.indexOf("L3HARRIS") >= 0 || displayName.indexOf("STINGRAY") >= 0) {
-          deviceTextColor = DARK_ORANGE;
+        // Kritisches in ROT: Abhör-/Behörden-Ausrüstung (Design-Update)
+        if (isCriticalLabel(displayName) || isCriticalLabel(deviceName)) {
+          deviceTextColor = ST77XX_RED;
         }
         tft.setTextColor(deviceTextColor, bgColor);
         tft.setCursor(5, yPos);
@@ -13263,10 +13307,10 @@ void updateDisplay(){
                                   (displayName.indexOf(':') >= 0 && displayName.length() >= 8);
           if (displayName.startsWith("\xFFOPEN\xFF")) {
             displayName = displayName.substring(6);
-            deviceTextColor = ST77XX_RED;
+            deviceTextColor = ST77XX_GREEN;  // beruhigend: offenes WLAN (Design-Update)
           } else if (displayName.startsWith("\xFFWEP\xFF")) {
             displayName = displayName.substring(5);
-            deviceTextColor = ST77XX_RED;
+            deviceTextColor = ST77XX_GREEN;
           } else if (displayName.startsWith("AirTag") || deviceName == "AirTag") {
             // AirTags sollen türkis sein (auch bei Gruppierung "AirTag xN")
             deviceTextColor = TURQUOISE;
@@ -13279,6 +13323,10 @@ void updateDisplay(){
             deviceTextColor = APPLE_VIOLET;
           } else if (looksLikeMacLine) {
             deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : MAC_GRAY;
+          }
+          // Kritisches in ROT: Abhör-/Behörden-Ausrüstung (Design-Update)
+          if (isCriticalLabel(displayName) || isCriticalLabel(deviceName)) {
+            deviceTextColor = ST77XX_RED;
           }
           tft.setTextColor(deviceTextColor, bgColor);
           tft.setCursor(5, yPos);
@@ -13837,9 +13885,11 @@ void loop() {
     addLogLine("ProbeCache: geleert (" + String(probeCacheCount) + " Einträge entfernt)");
   }
   
-  // Alarm-Auto-Reset
-  if (gAlarmActive && (int32_t)(now - gAlarmStartedMs) >= (int32_t)ALARM_AUTO_RESET_MS) {
+  // Alarm-Auto-Reset — Rot-Alarm bleibt DOPPELT so lange stehen (Design-Update)
+  uint32_t alarmHoldMs = gCriticalAlarm ? (2 * ALARM_AUTO_RESET_MS) : ALARM_AUTO_RESET_MS;
+  if (gAlarmActive && (int32_t)(now - gAlarmStartedMs) >= (int32_t)alarmHoldMs) {
     gAlarmActive = false;
+    gCriticalAlarm = false;
     gLastAlarmInfo = "";
     gLastAlarmMac = "";
     gLastAlarmRssi = -100;
