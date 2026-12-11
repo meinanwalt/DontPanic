@@ -10209,7 +10209,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
               case 0x07: return "iPhone (aktiv)";
               case 0x0A: return "Apple Watch getragen";  // Aktivitaet: Uhr am Handgelenk
               case 0x0B: return "iPhone (frisch genutzt)";
-              case 0x0D: return "iPhone (faehrt)";
+              case 0x0D: return "iPhone (aktiv)";  // 'faehrt' war zu viel behauptet: nur 'in Bewegung/nicht ruhend' (Peters Call)
               case 0x0E: return "iPhone (Telefonat)";
               default:   return "Apple Nearby";
             }
