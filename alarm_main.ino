@@ -12698,7 +12698,8 @@ void checkLd1020Sensor() {
 #define THERMAL_GRAY_CRIT 0x39E7  // mittelgrau ~23% bei Notfall (>=60°C)
 
 uint16_t getBgColor(){
-  if (gAlarmActive)       return gCriticalAlarm ? ST77XX_RED : DARK_ORANGE;  // Alarm: orange, kritisch: ROT
+  // Alarm faerbt NUR noch den Kopf-Block (lokal in updateDisplay).
+  // Der Hintergrund bleibt schwarz — die Liste laeuft waehrend Alarms weiter.
 
   // Thermal-Stufen: je wärmer, desto grauer der Hintergrund
   if (gThermalCritical)   return THERMAL_GRAY_CRIT;   // >=60°C Notfallmodus
@@ -12947,12 +12948,12 @@ void updateDisplay(){
   }
   
   // Im Alarm-Modus dunkles Grau für besseren Kontrast, sonst helles Grau
-  uint16_t defaultTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
+  uint16_t defaultTextColor = TEXT_GRAY;  // Hintergrund bleibt immer schwarz (auch im Alarm)
   tft.setTextColor(defaultTextColor, bgColor);
 
   // WICHTIG: Wenn wir aus dem Alarm zurückkommen, darf das Löschen des Alarm-Headers
   // nicht den gerade gezeichneten Mode-Text übermalen. Deshalb: vor dem Mode-Rendering löschen.
-  static const int ALARM_HEADER_H = 155;
+  static const int ALARM_HEADER_H = 116;  // Kopf wie DontPanic-Block: 3 Zeilen Geraet + MAC-Zeile
   if (!gAlarmActive && lastAlarmHeader.length() > 0) {
     tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
     lastAlarmHeader = "";
@@ -13055,62 +13056,68 @@ void updateDisplay(){
       if (stripped.length() > 0) deviceName = stripped;
     }
 
-    String headerSig = deviceName + "|" + macStr + "|" + distStr;
+    String headerSig = deviceName + "|" + macStr + "|" + distStr + (gCriticalAlarm ? "|R" : "|O");
     if (headerSig != lastAlarmHeader || needsFullRedraw) {
-      // Großer Bereich für Alarm-Header (mehrere Zeilen)
-      tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
+      // ALARM-KOPF wie die DontPanic-Seite (Peters Bahnhof-Design):
+      // Oranger Block oben (ROT bei kritischem), Rest bleibt schwarz —
+      // die Liste laeuft waehrend des Alarms einfach weiter.
+      const uint16_t alarmBg = gCriticalAlarm ? ST77XX_RED : DARK_ORANGE;
+      tft.fillRect(0, 0, 170, ALARM_HEADER_H, alarmBg);
 
-      int y = 5;
-      // SCHWARZ auf Orange - maximaler Kontrast fuer Fernsicht (vorher DARK_TEXT_GRAY)
+      // SCHWARZ auf Orange - maximaler Kontrast fuer Fernsicht
       const uint16_t alarmTextColor = 0x0000;
-
-      // Devicename: JEDES WORT auf eigene Zeile - gross lesbar aus 1-2m
-      // "Jabra Elite 45h" ->  "Jabra" / "Elite" / "45h"
       int16_t x1, y1;
       uint16_t w, h;
-      tft.setTextColor(alarmTextColor, bgColor);
+
+      // Geraetename: je Wort eine Zeile, TextSize 3 wie "Don't/Panic",
+      // linke 3/4 des Blocks (122px)
+      tft.setTextColor(alarmTextColor, alarmBg);
       String remaining = deviceName;
       int wordLines = 0;
-      while (remaining.length() > 0 && wordLines < 4) {
+      while (remaining.length() > 0 && wordLines < 3) {
         int sp = remaining.indexOf(' ');
         String word = (sp >= 0) ? remaining.substring(0, sp) : remaining;
         remaining = (sp >= 0) ? remaining.substring(sp + 1) : "";
         if (word.length() == 0) continue;
 
-        tft.setTextSize(2);  // GROSS fuer Fernsicht
+        tft.setTextSize(3);  // wie "Don't/Panic"
         tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
-        if (w > 168) {  // Einzelwort zu breit? Kleinerschrift
+        if (w > 122) {
+          tft.setTextSize(2);
+          tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
+        }
+        if (w > 122) {
           tft.setTextSize(1);
           tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
         }
-        tft.setCursor(5, y);  // linksbuendig
+        tft.setCursor(5, 5 + wordLines * 28);  // linksbuendig
         tft.print(word);
-        y += (h + 8);  // Zeilenhoehe + Abstand
         wordLines++;
       }
-      y += 10;
 
-      // MAC Adresse
-      tft.setTextSize(1);
-      tft.getTextBounds(macStr, 0, 0, &x1, &y1, &w, &h);
-      tft.setCursor(5, y);  // linksbuendig
-      tft.print(macStr);
-
-      // Leerzeile
-      y += 11;
-      y += 10;
-
-      // Distanz (in Metern) – ohne Label "Distanz:"
+      // Distanz rechts — wie das Wort "Radar" auf der DontPanic-Seite
       tft.setTextSize(2);
-      String distBig = distStr;
-      tft.getTextBounds(distBig, 0, 0, &x1, &y1, &w, &h);
-      bool distUseSize1 = (w > 168);
-      if (distUseSize1) {
+      tft.getTextBounds(distStr, 0, 0, &x1, &y1, &w, &h);
+      if (w > 40) {
         tft.setTextSize(1);
-        tft.getTextBounds(distBig, 0, 0, &x1, &y1, &w, &h);
+        tft.getTextBounds(distStr, 0, 0, &x1, &y1, &w, &h);
       }
-      tft.setCursor(5, y);  // linksbuendig
-      tft.print(distBig);
+      tft.setCursor(168 - w, 37);  // rechts, Hoehe der mittleren Wortzeile
+      tft.print(distStr);
+
+      // MAC gross — ohne Doppelpunkte, damit TextSize 2 auf 170px passt
+      if (macStr.length() > 0 && macStr != "-") {
+        String macBig = macStr;
+        macBig.replace(":", "");
+        tft.setTextSize(2);
+        tft.getTextBounds(macBig, 0, 0, &x1, &y1, &w, &h);
+        if (w > 160) {
+          tft.setTextSize(1);
+          tft.getTextBounds(macBig, 0, 0, &x1, &y1, &w, &h);
+        }
+        tft.setCursor(5, 91);  // unter der Geraetename-Zeile
+        tft.print(macBig);
+      }
 
       lastAlarmHeader = headerSig;
     }
