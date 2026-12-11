@@ -9856,12 +9856,9 @@ static bool hasAppleContinuityHeader(const NimBLEAdvertisedDevice* adv) {
   const uint8_t* data = payload.data();
   size_t len = payload.size();
 
-  for (size_t i = 0; i + 5 < len; ++i) {
-    bool match1 = (data[i] == 0x16 && data[i + 1] == 0xFE && data[i + 2] == 0x2C &&
-                   data[i + 3] == 0x4C && data[i + 4] == 0x00);
-    bool match2 = (data[i] == 0x16 && data[i + 1] == 0x2C && data[i + 2] == 0xFE &&
-                   data[i + 3] == 0x00 && data[i + 4] == 0x4C);
-    if (match1 || match2) return true;
+  for (size_t i = 0; i + 3 < len; ++i) {
+    // Continuity = MANUFACTURER-DATA 0xFF 0x4C 0x00 (NICHT Service-Data!)
+    if (data[i] == 0xFF && data[i + 1] == 0x4C && data[i + 2] == 0x00) return true;
   }
   return false;
 }
@@ -10088,88 +10085,86 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
   const uint8_t* data = payload.data();
   size_t len = payload.size();
   
-  // Suche nach Continuity-Header: 0x16 0xFE 0x2C 0x4C 0x00
-  for(size_t i = 0; i < len - 5; ++i) {
-    // Pattern 1: Big-endian (0x16 0xFE 0x2C 0x4C 0x00)
-    bool match1 = (data[i] == 0x16 && data[i+1] == 0xFE && data[i+2] == 0x2C &&
-                   data[i+3] == 0x4C && data[i+4] == 0x00);
-    // Pattern 2: Little-endian Variante (0x16 0x2C 0xFE 0x00 0x4C)
-    bool match2 = (data[i] == 0x16 && data[i+1] == 0x2C && data[i+2] == 0xFE &&
-                   data[i+3] == 0x00 && data[i+4] == 0x4C);
-    
-    if(match1 || match2) {
-      // Continuity-Header gefunden - extrahiere Device-Typ-Byte
-      // Device-Typ-Byte ist normalerweise bei Offset +5 (nach Header)
-      if(i + 5 < len) {
-        uint8_t deviceType = data[i + 5];
+  // Continuity-Header: MANUFACTURER-DATA 0xFF 0x4C 0x00 [Subtyp] [Len] [Daten]
+  // (alte Version suchte 0x16 0xFE 0x2C = Service-Data -> fand NIE etwas!)
+  for(size_t i = 0; i + 3 < len; ++i) {
+    if(data[i] == 0xFF && data[i+1] == 0x4C && data[i+2] == 0x00) {
+
+      if(i + 3 < len) {
+        uint8_t deviceType = data[i + 3];  // Continuity-SUBTYP (acble.lua-Katalog)
         
-        // ─── APPLE CONTINUITY SUBTYPES (Protocol Info) ───
-        // Diese Subtypes zeigen WAS das Gerät tut, nicht WAS es ist
+        // ─── CONTINUITY-SUBTYPEN (ECHTER KATALOG: acble.lua / furiousMAC) ───
+        if(deviceType == 0x01) return "AirDrop Hash";
+        if(deviceType == 0x02) return "iBeacon";
+        if(deviceType == 0x03) return "AirPrint";
+        if(deviceType == 0x05) return "AirDrop";
+        if(deviceType == 0x06) return "HomeKit";
         if(deviceType == 0x07) {
-          return "Apple Handoff";
-        } else if(deviceType == 0x0C) {
-          return "AirDrop";
-        } else if(deviceType == 0x0E) {
-          return "Instant Hotspot";
-        } else if(deviceType == 0x0F) {
-          return "Apple Pairing";
-        } else if(deviceType == 0x10) {
+          // Proximity Pairing: AirPods/Beats, Modell = uint16 LE bei +2
+          uint16_t model = 0;
+          if(i + 6 < len) model = (uint16_t)data[i + 5] | ((uint16_t)data[i + 6] << 8);
+          switch(model) {
+            case 0x2002: return "AirPods";
+            case 0x2003: return "Powerbeats 3";
+            case 0x2005: return "BeatsX";
+            case 0x2006: return "Beats Solo 3";
+            case 0x200A: return "AirPods Max";
+            case 0x200B: return "Powerbeats Pro";
+            case 0x200C: return "Beats Solo Pro";
+            case 0x200E: return "AirPods Pro";
+            case 0x200F: return "AirPods 2";
+            case 0x2010: return "Beats Flex";
+            case 0x2011: return "Beats Studio Buds";
+            case 0x2012: return "Beats Fit Pro";
+            case 0x2013: return "AirPods 3";
+            case 0x2014: return "AirPods Pro 2";
+            default:     return "AirPods/Beats";
+          }
+        }
+        if(deviceType == 0x08) return "Hey Siri";
+        if(deviceType == 0x09) return "AirPlay Ziel";
+        if(deviceType == 0x0A) return "AirPlay Quelle";
+        if(deviceType == 0x0B) return "Apple Pencil";
+        if(deviceType == 0x0C) return "Apple Handoff";  // iPhone/iPad/Mac
+        if(deviceType == 0x0D) return "Apple Tethering";
+        if(deviceType == 0x0E) return "Instant Hotspot";
+        if(deviceType == 0x0F) {
+          // Nearby Action: letztes Byte = GERAETEKLASSE (acble.lua)
+          uint8_t cls = 0;
+          if(i + 4 < len) {
+            uint8_t dlen = data[i + 4];
+            if(dlen >= 1 && (i + 4 + dlen) < len) cls = data[i + 4 + dlen];
+          }
+          switch(cls & 0x0F) {
+            case 0x2: return "iPhone (Setup)";
+            case 0x4: return "iPod";
+            case 0x6: return "iPad (Setup)";
+            case 0x8: return "HomePod";
+            case 0xA: return "Mac (Setup)";
+            case 0xC: return "Apple TV";
+            case 0xE: return "Apple Watch (Setup)";
+            default:  return "Apple Nearby Action";
+          }
+        }
+        if(deviceType == 0x10) {
+          // Nearby Info: AKTIVITAET im unteren Nibble (acble.lua)
+          if(i + 5 < len) {
+            uint8_t act = data[i + 5] & 0x0F;
+            switch(act) {
+              case 0x03: return "iPhone (ruhig)";
+              case 0x05: return "iPhone (Audio)";
+              case 0x07: return "iPhone (aktiv)";
+              case 0x0A: return "Apple Watch (am Arm)";
+              case 0x0B: return "iPhone (frisch genutzt)";
+              case 0x0D: return "iPhone (faehrt)";
+              case 0x0E: return "iPhone (Telefonat)";
+              default:   return "Apple Nearby";
+            }
+          }
           return "Apple Nearby";
         }
-        // ─── ENDE CONTINUITY SUBTYPES ───
-        
-        // Interpretiere Device-Typ-Byte
-        // Basierend auf Apple's Continuity Protocol (Apple Nearby Interaction):
-        // AirPods: 0x01-0x05 (verschiedene Generationen)
-        // Apple Watch: 0x06-0x0F (verschiedene Modelle/Serien)
-        // iPhone/iPad/Mac: 0x10-0x1F (verschiedene Modelle)
-        // AirTag: 0x20+ oder spezifisches Pattern (wird von isAirTag() erkannt)
-        
-        if(deviceType >= 0x01 && deviceType <= 0x05) {
-          // AirPods - verschiedene Generationen
-          switch(deviceType) {
-            case 0x01: return "AirPods (1st gen)";
-            case 0x02: return "AirPods (2nd gen)";
-            case 0x03: return "AirPods Pro";
-            case 0x04: return "AirPods Max";
-            case 0x05: return "AirPods (3rd gen)";
-            default: return "AirPods";
-          }
-        } else if(deviceType >= 0x06 && deviceType <= 0x0F) {
-          // Apple Watch - verschiedene Modelle
-          // Genauere Unterscheidung je nach Byte-Wert möglich
-          // 0x06-0x09 = Apple Watch Series 1-4
-          // 0x0A-0x0C = Apple Watch Series 5-7
-          // 0x0D-0x0F = Apple Watch Series 8+, SE, Ultra
-          if(deviceType <= 0x09) {
-            return "Apple Watch (Series 1-4)";
-          } else if(deviceType <= 0x0C) {
-            return "Apple Watch (Series 5-7)";
-          } else {
-            return "Apple Watch (Series 8+)";
-          }
-        } else if(deviceType >= 0x10 && deviceType <= 0x1F) {
-          // iPhone/iPad/Mac - kann nicht genau unterschieden werden ohne weitere Daten
-          // Versuche über GAP-Name zu unterscheiden
-          // getName() kann ein temporäres std::string liefern → erst zwischenspeichern
-          std::string gapStd = adv->getName();
-          String gapName = String(gapStd.c_str());
-          String gapLower = gapName;
-          gapLower.toLowerCase();
-          if(gapLower.indexOf("iphone") >= 0) {
-            return "iPhone";
-          } else if(gapLower.indexOf("ipad") >= 0) {
-            return "iPad";
-          } else if(gapLower.indexOf("mac") >= 0 || gapLower.indexOf("imac") >= 0 || 
-                    gapLower.indexOf("macbook") >= 0) {
-            return "Mac";
-          }
-          return "Apple Device";
-        } else if(deviceType == 0x00) {
-          // Möglicherweise AirTag oder anderes Gerät
-          // Lass isAirTag() das genauer prüfen
-          return "";
-        }
+        if(deviceType == 0x12) return "FindMy Geraet";
+        // Unbekannter Subtyp: faellt durch zum Debug-Log unten
         
         // Unbekannter Device-Typ - logge für Debugging und Forschung
         static uint32_t lastUnknownTypeLog = 0;
