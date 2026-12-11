@@ -819,6 +819,26 @@ static bool isCriticalLabel(const String& s) {
          s.indexOf("BOS-Indiz") >= 0 || isProfiVendor(s);
 }
 
+// ---- Eindeutige Apple-Labels duerfen warnen (Peters neue Policy) ----
+// Frueher: Apple nie alarmrelevant, weil 'Apple' zu nebelig war.
+// Jetzt: Continuity-Katalog liefert KLASSE + AKTIVITAET -> wenn wir das
+// Geraet eindeutig erkennen, darf es wie jedes andere Geraet warnen.
+static bool isSpecificAppleLabel(const String& s) {
+  // Generisch/unspezifisch bleibt ruhig:
+  if (s.length() == 0) return false;
+  if (s == "Apple" || s == "Apple (Continuity)" || s == "Apple iBeacon" ||
+      s == "Apple Device" || s.indexOf("Apple Nearby") >= 0 ||
+      s.indexOf("AirDrop Hash") >= 0) return false;
+  // Alles andere ist eine konkrete Klasse, Aktivitaet oder ein Modell:
+  return s.indexOf("iPhone") >= 0 || s.indexOf("iPad") >= 0 || s.indexOf("iPod") >= 0 ||
+         s.indexOf("AirPods") >= 0 || s.indexOf("Beats") >= 0 || s.indexOf("Watch") >= 0 ||
+         s.indexOf("Uhr am Arm") >= 0 || s.indexOf("Apple TV") >= 0 ||
+         s.indexOf("HomePod") >= 0 || s.indexOf("Mac") >= 0 || s.indexOf("Handoff") >= 0 ||
+         s.indexOf("AirPlay") >= 0 || s.indexOf("FindMy") >= 0 ||
+         s.indexOf("Telefonat") >= 0 || s.indexOf("faehrt") >= 0 ||
+         s.indexOf("Pencil") >= 0;
+}
+
 // ---- OUI (MAC-Adresse ersten 3 Bytes) → Hersteller-Name ----
 // IEEE OUI Database: Die ersten 3 Bytes einer MAC-Adresse identifizieren den Hersteller
 struct OuiEntry { const char* oui; const char* display; };
@@ -10154,7 +10174,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
               case 0x03: return "iPhone (ruhig)";
               case 0x05: return "iPhone (Audio)";
               case 0x07: return "iPhone (aktiv)";
-              case 0x0A: return "Apple Watch (am Arm)";
+              case 0x0A: return "Uhr am Arm (aktiv)";  // Aktivitaet, NICHT zwingend die Uhr selbst!
               case 0x0B: return "iPhone (frisch genutzt)";
               case 0x0D: return "iPhone (faehrt)";
               case 0x0E: return "iPhone (Telefonat)";
@@ -11680,6 +11700,10 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
   bool alarmRelevant = !(isApple || isNonAlarmLabel(label) || isSupp || supByBrand);
   // Ein BOS-Indiz ist IMMER alarmrelevant — genau dafür sind wir hier.
   if (label.indexOf("BOS-Indiz") >= 0) alarmRelevant = true;
+  // NEU (Peters Policy): eindeutig erkannte Apple-Geräte duerfen warnen.
+  // 'Apple' allein bleibt ruhig — aber 'iPhone (Telefonat)' oder
+  // 'Uhr am Arm (aktiv)' ist eindeutig und damit alarmwuerdig.
+  if (isApple && isSpecificAppleLabel(label)) alarmRelevant = true;
   
   // Für AirTags: Verwende eindeutige ID aus Payload statt MAC-Adresse
   // AirTags wechseln ihre MAC regelmäßig, daher brauchen wir eine stabile Identifikation
