@@ -740,6 +740,8 @@ static const CompanyEntry kCompanyMap[] = {
   // Weitere Einträge hier...
 };
 
+#include "company_db.h"  // automatisch generierte BT-SIG-Firmendatenbank (3407 Eintraege)
+
 static bool lookupCompany(uint16_t cid, String &nameOut, String &displayOut, bool &suppressOut) {
   for (size_t i = 0; i < sizeof(kCompanyMap)/sizeof(kCompanyMap[0]); ++i) {
     if (kCompanyMap[i].cid == cid) {
@@ -747,6 +749,21 @@ static bool lookupCompany(uint16_t cid, String &nameOut, String &displayOut, boo
       displayOut = String(kCompanyMap[i].display);
       suppressOut = kCompanyMap[i].suppress;
       return true;
+    }
+  }
+  // Fallback: komplette BT-SIG-Liste per Binärsuche (Peters Quellen-Wunsch)
+  int lo = 0, hi = (int)kCompanyDbCount - 1;
+  while (lo <= hi) {
+    int mid = (lo + hi) / 2;
+    if (kCompanyDb[mid].cid == cid) {
+      nameOut    = String(kCompanyDb[mid].name);
+      displayOut = nameOut;
+      suppressOut = false;
+      return true;
+    } else if (kCompanyDb[mid].cid < cid) {
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
     }
   }
   return false;
