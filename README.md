@@ -2,7 +2,9 @@
 
 > **"DontPanik — otherwise I call you."**
 
-![DontPanik Display](assets/dontpanik_display.jpg)
+![DontPanik Live-Liste](assets/dontpanik_liste.jpg)
+
+*Live-Liste in Farbe: die Apfelwelt **lila**, offene WLANs beruhigend **grün**, Tracker **türkis** — und alles Unbekannte ehrlich in grau. Alarm-Header orange/rot, Hintergrund immer schwarz.*
 
 A standalone ESP32-based situational awareness device that detects nearby Bluetooth, WiFi, drone, and surveillance signals — and tells you about them on a crisp color display before you even notice.
 
