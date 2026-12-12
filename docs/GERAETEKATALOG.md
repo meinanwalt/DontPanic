@@ -108,3 +108,14 @@ Teilung, 0x09 iOS Setup, 0x0C Apple Pay!, 0x0F Anruf angenommen,
    DA und hört zu.
 3. HID erkennen: "Tastatur in der Nähe" = jemand arbeitet.
 4. Nearby Action 0x0C (Apple Pay) = Person bezahlt gerade (Nähe!).
+
+## Nachtrag 12.12.26 (Sniffy-Auswertung, 2.564 Datensätze)
+
+| CID | Hersteller | Gerät | Quelle |
+|---|---|---|---|
+| 0x8802 | Govee | LED-Lampe/-Strip (H6076) | Balkon-Dump |
+| 0x0310 | (bekannt) | "LE-Revolve Johanna" = Bose SoundLink Revolve, nach Besitzerin benannt | Balkon-Dump |
+
+- **BeamO 3E**: vermutlich Withings BeamO (Gesundheits-4-in-1) — unsicher, beobachten.
+- **111582_9C139E3C0658**: IoT mit Seriennummer im Namen — ungeklärt.
+- Namen sind Menschen-Spuren: private Lautsprechernamen zeigen Besitzer.
