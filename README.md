@@ -2,13 +2,11 @@
 
 > **"DontPanic — otherwise I call you."**
 
-![DontPanik Live-Liste](assets/dontpanik_liste.jpg)
-
-*Live-Liste in Farbe: die Apfelwelt **lila**, offene WLANs beruhigend **grün**, Tracker **türkis** — und alles Unbekannte ehrlich in grau. Alarm-Header orange/rot, Hintergrund immer schwarz.*
-
 ![Die drei Bildschirme: Suche, DontPanic, Alarm](assets/dontpanik_drei_screens.jpg)
 
 *Die drei Bildschirme: **Searchin** (der Satz erklärt das Gerät), **Don't Panic..** (Betrieb mit Personen-Zahlen 4/18) und der **Alarm** (orange: Apple FindMy auf 5,0m — MAC ohne Doppelpunkte, Distanz rechts).*
+
+*Farben als Kategorien: die Apfelwelt **lila**, offene WLANs beruhigend **grün**, Tracker **türkis**, fremde Ökosysteme (Samsung/Microsoft) **blau** — alles Unbekannte ehrlich in grau. Alarm-Header orange/rot, Hintergrund immer schwarz.*
 
 A standalone ESP32-based situational awareness device that detects nearby Bluetooth, WiFi, drone, and surveillance signals — and tells you about them on a crisp color display before you even notice.
 
