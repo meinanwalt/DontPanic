@@ -102,6 +102,38 @@ uint32_t gStartMs = 0;
 // ================== Alarm-State ===================
 bool gAlarmActive = false;
 bool gCriticalAlarm = false;  // Rot-Alarm: kritisches Gerät (Stingray/Hytera/APX...) -> roter Screen, 2x Laufzeit
+
+// ---- Piezo-Piepser (Peters Bauteil aus der Schublade) ----
+// GPIO 25 ist frei und sicher (kein Strapping-Pin). Verdrahtung:
+// Piezo + -> GPIO25, Piezo - -> GND. Passive Piezos piepen ueber tone(),
+// aktive Brummer ignorieren die Frequenz und machen trotzdem Geraeusch.
+// DESIGN-REGEL (Jogging): NUR kurze Toene. 3x = roter Alarm, 1x = orange.
+// Nie Dauerton, keine Serien ohne Ende — sonst nervt es beim Laufen.
+const int PIEZO_PIN = 25;
+static int      gBeepCount   = 0;
+static bool     gBeepOn      = false;
+static uint32_t gBeepEndAt   = 0;
+static uint32_t gBeepNextAt  = 0;
+
+static void piezoStart(int count) {
+  gBeepCount  = count;
+  gBeepNextAt = millis();
+}
+
+static void piezoUpdate() {
+  uint32_t now = millis();
+  if (gBeepOn && (int32_t)(now - gBeepEndAt) >= 0) {
+    noTone(PIEZO_PIN);
+    gBeepOn = false;
+  }
+  if (!gBeepOn && gBeepCount > 0 && (int32_t)(now - gBeepNextAt) >= 0) {
+    tone(PIEZO_PIN, 880, 90);   // 90 ms Piep bei 880 Hz
+    gBeepOn     = true;
+    gBeepEndAt  = now + 90;
+    gBeepCount--;
+    gBeepNextAt = now + 260;    // Pause zwischen Piepsern
+  }
+}
 uint32_t gAlarmBlinkMs = 0;
 uint32_t gAlarmStartedMs = 0;
 const uint32_t ALARM_BLINK_PERIOD_MS = 250;
@@ -11888,6 +11920,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
       gAlarmBlinkMs   = 0;
       gCriticalAlarm  = isCriticalLabel(label);  // Rot-Alarm wenn kritisches Gerät
       muteDevice(label, ALARM_DEVICE_MUTE_MS);
+      piezoStart(gCriticalAlarm ? 3 : 1);  // Piepser: 3x rot, 1x orange
       
       // Automatisch zur Whitelist hinzufügen nach Alarm
       if (!inWhitelist(mac)) {
@@ -12525,6 +12558,7 @@ void processDjiDetection() {
         gAlarmActive = true;
         gAlarmStartedMs = now;
         gCriticalAlarm = false;  // DJI = orangener Alarm
+        piezoStart(1);
         gLastAlarmInfo = model;
         gLastAlarmMac = String(macC);
         gLastAlarmRssi = snap.rssi;
@@ -12750,6 +12784,7 @@ void checkLd1020Sensor() {
           gAlarmStartedMs = now;
           gAlarmBlinkMs = 0;
           gCriticalAlarm = false;  // Radar = orangener Alarm
+          piezoStart(1);
           gLd1020MuteUntilMs = now + LD1020_MUTE_MS;
           gLd1020LastAlarmMs = now;  // Cooldown starten
           addLogLine("== ALARM START (LD1020) == Zustandsänderungen:" + String(gLd1020ConsecHits) + 
@@ -13750,6 +13785,8 @@ void setup() {
   // Backlight Pin sofort auf HIGH setzen (verhindert langsame Anstiegszeit die wie Fading aussieht)
   pinMode(TFT_BL, OUTPUT);
   digitalWrite(TFT_BL, HIGH);  // Backlight sofort EIN - verhindert Helligkeits-Fading
+  pinMode(PIEZO_PIN, OUTPUT);
+  digitalWrite(PIEZO_PIN, LOW);
   
   // Display initialisieren
   addLogLine("Initialisiere Display...");
@@ -13891,6 +13928,7 @@ void checkThermal() {
 }
 
 void loop() {
+  piezoUpdate();  // nicht blockierende Piepser (Piezo-Piepser)
   uint32_t now = millis();
   
   // FIX: Thermal-Throttle prüfen (vor allem anderen!)
