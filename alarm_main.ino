@@ -13178,23 +13178,45 @@ void updateDisplay(){
       int16_t x1, y1;
       uint16_t w, h;
 
-      // Geraetename: TextSize 2 wie die MAC (Peters Vorschlag — lange Namen
-      // wie "Jabra Evolve2 85" passen dann auf weniger Zeilen), Wortumbruch
-      // in max 3 Zeilen: Zeile 1 laesst rechts Platz fuer die Distanz.
+      // Geraetename: TextSize 2 wie die MAC, Wortumbruch in max 3 Zeilen:
+      // Zeile 1 laesst rechts Platz fuer die Distanz.
+      // TOKENSPLIT (Peters Wunsch: einheitlich gross): an Leerzeichen UND
+      // an Trennern (- _ . /) trennen. Sonst faellt ein langes Einzelwort
+      // wie 'LE_WF-1000XM4' komplett auf Size 1 ('XM4' klein). Getrennte
+      // Tokens kleben am Vorgaenger (gap 0), Wortluecken bleiben 12px.
       tft.setTextColor(alarmTextColor, alarmBg);
-      String remaining = deviceName;
+      String toks[24];
+      uint8_t gaps[24];  // px-Abstand VOR dem Token
+      int nToks = 0;
+      {
+        String cur = "";
+        int tokStart = -1;
+        for (unsigned i = 0; i <= deviceName.length() && nToks < 24; i++) {
+          char c = (i < deviceName.length()) ? deviceName[i] : ' ';
+          bool isSep = (i < deviceName.length()) && (c == '-' || c == '_' || c == '.' || c == '/');
+          if (c != ' ' && tokStart < 0) tokStart = (int)i;
+          if (c == ' ' || isSep || i == deviceName.length()) {
+            if (isSep) cur += c;
+            if (cur.length() > 0) {
+              toks[nToks] = cur;
+              gaps[nToks] = (tokStart > 0 && deviceName[tokStart - 1] == ' ') ? 12 : 0;
+              nToks++;
+              cur = ""; tokStart = -1;
+            }
+          } else {
+            cur += c;
+          }
+        }
+      }
       int wordLines = 0;
       int lineW = 0;
       int lineLimit = 100;  // Zeile 1: Platz fuer Distanz rechts
-      while (remaining.length() > 0 && wordLines < 3) {
-        int sp = remaining.indexOf(' ');
-        String word = (sp >= 0) ? remaining.substring(0, sp) : remaining;
-        remaining = (sp >= 0) ? remaining.substring(sp + 1) : "";
-        if (word.length() == 0) continue;
-
+      for (int ti = 0; ti < nToks && wordLines < 3; ti++) {
+        String word = toks[ti];
+        if (lineW > 0) lineW += gaps[ti];
         tft.setTextSize(2);
         tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
-        if (w > lineLimit) {  // Einzelwort zu breit? Kleiner
+        if (w > lineLimit) {  // Extrem-Langtoken ohne Trenner: letzter Griff
           tft.setTextSize(1);
           tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
         }
@@ -13206,7 +13228,7 @@ void updateDisplay(){
         }
         tft.setCursor(5 + lineW, 5 + wordLines * 24);
         tft.print(word);
-        lineW += w + 12;  // Wort + Abstand
+        lineW += w;
       }
       int nameRows = (wordLines == 0) ? 1 : (lineW > 0 ? wordLines + 1 : wordLines);
 
