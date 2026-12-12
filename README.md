@@ -40,6 +40,7 @@ Drei Zustände, eine Farbe, null Ablenkung:
 > Aus der Schublade: ein Piezo gibt akustische Rückmeldung — kurze Töne, nie Dauerton.
 
 **Verdrahtung:** Piezo `+` → **GPIO 25**, Piezo `−` → **GND**. (GPIO 25 ist frei und sicher, kein Strapping-Pin.)
+**Lage am Board (Peters Board, USB-C unten, linke Reihe):** 2. Pin von unten = `GND`, 8. Pin von unten = `GPIO 25`. (Board-Varianten weichen ab — im Zweifel aufs Silkscreen schauen.)
 
 **Verhalten:**
 - 🔴 **Rot-Alarm** (Stingray/Hytera/APX/…): **3 kurze Piepser** (880 Hz, 90 ms)
