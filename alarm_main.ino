@@ -13198,6 +13198,7 @@ void updateDisplay(){
           // wie beim Alarm-Titel.
           const char* lines[8] = {"Don't", "Panic,", "we", "continuously",
                                   "scan your", "EM Field", "and notify", "you"};
+          tft.setTextColor(LIGHT_GRAY, bgColor);  // Peters Apple-Auge: weiches Grau statt Weiss
           for (int wi = 0; wi < 8; wi++) {
             String w = lines[wi];
             tft.setTextSize(3);
