@@ -12940,12 +12940,12 @@ static String estimateDistanceStringFromRssi(int rssi) {
   // Clamp
   if (rssi >= pts[0].rssi) {
     int cm = pts[0].cm;
-    return String(cm / 100) + "." + String((cm % 100) / 10) + " m";
+    return String(cm / 100) + "." + String((cm % 100) / 10) + "m";
   }
   const int last = (int)(sizeof(pts) / sizeof(pts[0])) - 1;
   if (rssi <= pts[last].rssi) {
     int cm = pts[last].cm;
-    return String(cm / 100) + "." + String((cm % 100) / 10) + " m";
+    return String(cm / 100) + "." + String((cm % 100) / 10) + "m";
   }
 
   // Linear interpolate between surrounding points
@@ -12957,7 +12957,7 @@ static String estimateDistanceStringFromRssi(int rssi) {
       int den = (r2 - r1);  // negative
       int cm = c1 + (den != 0 ? (num / den) : 0);
       if (cm < 0) cm = 0;
-      return String(cm / 100) + "." + String((cm % 100) / 10) + " m";
+      return String(cm / 100) + "." + String((cm % 100) / 10) + "m";
     }
   }
 
