@@ -13269,10 +13269,16 @@ void updateDisplay(){
 
   // Geräte-Liste - abhängig vom verfügbaren Platz
   int lineHeight = 11;  // Kompakt aber lesbar, direkt nacheinander ohne Abstand
-  int startY = gAlarmActive ? alarmHeaderBottom : (modeTwoLinesLeft ? 62 : 30);
-  // Extra Leerzeile (kleine Schrift) im Normal-Screen zwischen Überschrift und Device-Liste:
-  // gilt für Search (LEARN) und DontPanik (ARMED ohne Alarm). Alarm-Screen bleibt unverändert.
-  if (!gAlarmActive) startY += lineHeight;
+  // SYNC (Peters Wunsch): Kopf-Inhalt + GENAU 1 kleine Zeile Abstand —
+  // in allen vier Bildschirmen gleich (Search, DontPanic, Alarm orange,
+  // Alarm rot). Frueher: Alarm 0px, Modus-Bildschirme 16px.
+  int startY;
+  if (gAlarmActive) {
+    startY = alarmHeaderBottom + lineHeight;  // 1 Zeile schwarz unter dem Orange-Block
+  } else {
+    int headBottom = modeTwoLinesLeft ? (33 + 24) : (5 + 24);  // Mode-Text Ende (Size 3 = 24px Hoehe)
+    startY = headBottom + lineHeight;
+  }
   int maxRows = (295 - startY) / lineHeight;  // unten bleibt Radar-Status reserviert
   if (maxRows < 1) maxRows = 1;
   if (maxRows > 27) maxRows = 27;
