@@ -25,8 +25,8 @@ struct DeviceEntry;
 #define DEBUG_SERIAL 1 // set 1 to enable serial debug prints (adds a lot of flash usage)
 
 // ================== Versionierung ==================
-#define FIRMWARE_VERSION "v1.4.3"
-#define FIRMWARE_DATE "2026-12-02"
+#define FIRMWARE_VERSION "v1.4.4"
+#define FIRMWARE_DATE "2026-12-12"
 #define FIRMWARE_AUTHOR "Pille & Peter"
 
 // Version-Anzeige Timer (globale Variablen)
