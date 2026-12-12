@@ -13672,21 +13672,23 @@ void updateDisplay(){
     if (nCertain != lastCertain || nLikely != lastLikely || needsFullRedraw) {
       lastCertain = nCertain;
       lastLikely = nLikely;
-      String l1 = "sicher " + String(nCertain);
-      String l2 = "vermutlich " + String(nLikely);
-      tft.setTextSize(1);
+      // Kompakt 'sicher (vermutlich)' ohne Worte — die Farbe beschriftet:
+      // vordere Zahl orange wenn > 0 (bewiesener Koerper = unsere Stimme),
+      // Klammer grau (Hinweis). Liest sich als eine Marke.
+      String sA = String(nCertain);
+      String sB = " (" + String(nLikely) + ")";
+      tft.setTextSize(2);
       int16_t px1, py1;
       uint16_t pw, ph;
-      tft.fillRect(96, 4, 74, 26, bgColor);
-      // 'sicher' orange wenn > 0 (da ist wirklich jemand), sonst grau
+      tft.fillRect(96, 4, 74, 22, bgColor);
+      tft.getTextBounds(sA + sB, 0, 0, &px1, &py1, &pw, &ph);
+      int px = 168 - pw;
+      if (px < 96) px = 96;
       tft.setTextColor(nCertain > 0 ? DARK_ORANGE : LIGHT_GRAY, bgColor);
-      tft.getTextBounds(l1, 0, 0, &px1, &py1, &pw, &ph);
-      tft.setCursor(168 - pw, 7);
-      tft.print(l1);
+      tft.setCursor(px, 8);
+      tft.print(sA);
       tft.setTextColor(LIGHT_GRAY, bgColor);
-      tft.getTextBounds(l2, 0, 0, &px1, &py1, &pw, &ph);
-      tft.setCursor(168 - pw, 19);
-      tft.print(l2);
+      tft.print(sB);
     }
   }
   
