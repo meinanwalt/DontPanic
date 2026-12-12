@@ -13216,15 +13216,19 @@ void updateDisplay(){
         if (lineW > 0) lineW += gaps[ti];
         tft.setTextSize(2);
         tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
-        if (w > lineLimit) {  // Extrem-Langtoken ohne Trenner: letzter Griff
-          tft.setTextSize(1);
-          tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
-        }
+        // Reihenfolge (Peters 'iPhone (telefonat)'-Bug): erst UMBRECHEN,
+        // dann ggf. schrumpfen. Frueher verglich die Groessenpruefung das
+        // Token mit der Zeile-1-Breite (100px) — '(telefonat)' (120px)
+        // faelte auf Size 1, obwohl die Folgezeile 160px breit ist.
         if (lineW + w > lineLimit && lineW > 0) {  // Umbruch
           wordLines++;
           lineW = 0;
           lineLimit = 160;  // Folgezeilen duerfen breiter sein
           if (wordLines >= 3) break;
+        }
+        if (w > lineLimit) {  // passt auch allein nicht: letzter Griff
+          tft.setTextSize(1);
+          tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
         }
         tft.setCursor(5 + lineW, 5 + wordLines * 24);
         tft.print(word);
