@@ -88,10 +88,6 @@ uint32_t gLd1020LastStateChangeMs = 0;  // Zeitpunkt der letzten Zustandsänderu
 #define TFT_MOSI   23  // SPI MOSI
 #define TFT_SCLK   18  // SPI SCLK
 Adafruit_ST7789 tft = Adafruit_ST7789(TFT_CS, TFT_DC, TFT_RST);
-// Framepuffer fuer smooth switching: alle Zeichnungen gehen in den Canvas,
-// am Ende zeigt updateDisplay() das ganze Bild in einem Ruck.
-#include <Adafruit_GFX.h>
-GFXcanvas16 canvas(170, 320);
 bool gDisplayOn = true;  // Backlight-Status (Display "aus" = Backlight LOW)
 
 // ================== Alarm/Timings =================
@@ -12061,8 +12057,8 @@ void handleWifiScanResults(){
       WiFi.scanDelete();
       gWifiScanStartMs = 0;
       return;
-      }
-      }
+    }
+  }
   
   // Debug: Logge nur wichtige Status-Änderungen (reduziert Spam)
   static int lastStatusValue = -999;
@@ -13137,7 +13133,7 @@ int batteryPercent() {
 }
 
 // Display-Update mit Geräte-Liste
-void updateDisplayDraw(){
+void updateDisplay(){
   uint32_t now = millis();  // Zeitstempel für Logging
   uint16_t bgColor = getBgColor();
   
@@ -13187,10 +13183,10 @@ void updateDisplayDraw(){
       // weil der orangene Kopf von oben nach unten verschwindet (wirkt
       // langsam). Stattdessen Kopf-Bereich sofort loeschen und den
       // Listen-Bereich schwarz-auf-schwarz (unsichtbar) vorbereiten.
-      canvas.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
-      canvas.fillRect(0, ALARM_HEADER_H, 170, 320 - ALARM_HEADER_H, bgColor);
+      tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
+      tft.fillRect(0, ALARM_HEADER_H, 170, 320 - ALARM_HEADER_H, bgColor);
     } else {
-      canvas.fillScreen(bgColor);
+      tft.fillScreen(bgColor);
     }
     lastBgColor = bgColor;
     lastAlarmState = gAlarmActive;
@@ -13204,12 +13200,12 @@ void updateDisplayDraw(){
   
   // Im Alarm-Modus dunkles Grau für besseren Kontrast, sonst helles Grau
   uint16_t defaultTextColor = TEXT_GRAY;  // Hintergrund bleibt immer schwarz (auch im Alarm)
-  canvas.setTextColor(defaultTextColor, bgColor);
+  tft.setTextColor(defaultTextColor, bgColor);
 
   // WICHTIG: Wenn wir aus dem Alarm zurückkommen, darf das Löschen des Alarm-Headers
   // nicht den gerade gezeichneten Mode-Text übermalen. Deshalb: vor dem Mode-Rendering löschen.
   if (!gAlarmActive && lastAlarmHeader.length() > 0) {
-    canvas.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
+    tft.fillRect(0, 0, 170, ALARM_HEADER_H, bgColor);
     lastAlarmHeader = "";
     // Erzwinge Mode-Redraw im selben Update
     lastModeStr = "";
@@ -13235,11 +13231,11 @@ void updateDisplayDraw(){
   if (modeStr != lastModeStr || needsFullRedraw) {
     if (lastModeStr.length() > 0 && !needsFullRedraw) {
       // Sehr großer Bereich zum Löschen - TextSize 3 braucht viel Platz, extra Padding gegen Ghosting
-      canvas.fillRect(0, 0, 170, 62, bgColor);
+      tft.fillRect(0, 0, 170, 62, bgColor);
     }
     if (modeStr.length() > 0) {
-      canvas.setTextSize(3);
-      canvas.setTextColor(modeTextColor, bgColor);  // Verwende spezielle Farbe für Mode-Text
+      tft.setTextSize(3);
+      tft.setTextColor(modeTextColor, bgColor);  // Verwende spezielle Farbe für Mode-Text
       if (modeTwoLinesLeft) {
         if (gMode == MODE_LEARN) {
           // Peters Satz (8 Zeilen): der Bildschirm erklaert das Geraet.
@@ -13251,39 +13247,39 @@ void updateDisplayDraw(){
           for (int wi = 0; wi < 8; wi++) {
             String w = lines[wi];
             // 'Don't Panic,' in Orange (Identitaet), der Rest in Grau
-            canvas.setTextColor(wi < 2 ? DARK_ORANGE : SOFT_GRAY, bgColor);
-            canvas.setTextSize(3);
+            tft.setTextColor(wi < 2 ? DARK_ORANGE : SOFT_GRAY, bgColor);
+            tft.setTextSize(3);
             int16_t wx1, wy1;
             uint16_t ww, wh;
-            canvas.getTextBounds(w, 0, 0, &wx1, &wy1, &ww, &wh);
-            if (ww > 160) canvas.setTextSize(2);
-            canvas.setCursor(5, 5 + wi * 28);
-            canvas.print(w);
+            tft.getTextBounds(w, 0, 0, &wx1, &wy1, &ww, &wh);
+            if (ww > 160) tft.setTextSize(2);
+            tft.setCursor(5, 5 + wi * 28);
+            tft.print(w);
           }
         } else {
           // Peters blendende Idee: der Radar-Status IST der Modustext.
           // Radar an = 'Radar active' in ROT statt 'Don't Panic' (orange)
           // — spart den Status-Knopf oben rechts.
           if (gRadarEnabled) {
-            canvas.setTextColor(ST77XX_RED, bgColor);
-            canvas.setCursor(5, 5);
-            canvas.print("Radar");
-            canvas.setCursor(5, 33);
-            canvas.print("active");
+            tft.setTextColor(ST77XX_RED, bgColor);
+            tft.setCursor(5, 5);
+            tft.print("Radar");
+            tft.setCursor(5, 33);
+            tft.print("active");
           } else {
-            canvas.setTextColor(modeTextColor, bgColor);
-            canvas.setCursor(5, 5);
-            canvas.print("Don't");
-            canvas.setCursor(5, 33);
-            canvas.print("Panic");
+            tft.setTextColor(modeTextColor, bgColor);
+            tft.setCursor(5, 5);
+            tft.print("Don't");
+            tft.setCursor(5, 33);
+            tft.print("Panic");
           }
         }
       } else {
         int16_t x1, y1;
         uint16_t w, h;
-        canvas.getTextBounds(modeStr, 0, 0, &x1, &y1, &w, &h);
-        canvas.setCursor((170 - w) / 2, 5);
-        canvas.print(modeStr);
+        tft.getTextBounds(modeStr, 0, 0, &x1, &y1, &w, &h);
+        tft.setCursor((170 - w) / 2, 5);
+        tft.print(modeStr);
       }
     }
     // Version einblenden (klein, horizontal zentriert im unteren Drittel, nur 5 Sekunden)
@@ -13325,7 +13321,7 @@ void updateDisplayDraw(){
       // Oranger Block oben (ROT bei kritischem), Rest bleibt schwarz —
       // die Liste laeuft waehrend des Alarms einfach weiter.
       const uint16_t alarmBg = gCriticalAlarm ? ST77XX_RED : DARK_ORANGE;
-      canvas.fillRect(0, 0, 170, ALARM_HEADER_H, alarmBg);
+      tft.fillRect(0, 0, 170, ALARM_HEADER_H, alarmBg);
 
       // SCHWARZ auf Orange - maximaler Kontrast fuer Fernsicht
       const uint16_t alarmTextColor = 0x0000;
@@ -13338,7 +13334,7 @@ void updateDisplayDraw(){
       // an Trennern (- _ . /) trennen. Sonst faellt ein langes Einzelwort
       // wie 'LE_WF-1000XM4' komplett auf Size 1 ('XM4' klein). Getrennte
       // Tokens kleben am Vorgaenger (gap 0), Wortluecken bleiben 12px.
-      canvas.setTextColor(alarmTextColor, alarmBg);
+      tft.setTextColor(alarmTextColor, alarmBg);
       String toks[24];
       uint8_t gaps[24];  // px-Abstand VOR dem Token
       int nToks = 0;
@@ -13368,8 +13364,8 @@ void updateDisplayDraw(){
       for (int ti = 0; ti < nToks && wordLines < 3; ti++) {
         String word = toks[ti];
         if (lineW > 0) lineW += gaps[ti];
-        canvas.setTextSize(2);
-        canvas.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
+        tft.setTextSize(2);
+        tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
         // Reihenfolge (Peters 'iPhone (telefonat)'-Bug): erst UMBRECHEN,
         // dann ggf. schrumpfen. Frueher verglich die Groessenpruefung das
         // Token mit der Zeile-1-Breite (100px) — '(telefonat)' (120px)
@@ -13381,41 +13377,41 @@ void updateDisplayDraw(){
           if (wordLines >= 3) break;
         }
         if (w > lineLimit) {  // passt auch allein nicht: letzter Griff
-          canvas.setTextSize(1);
-          canvas.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
+          tft.setTextSize(1);
+          tft.getTextBounds(word, 0, 0, &x1, &y1, &w, &h);
         }
-        canvas.setCursor(5 + lineW, 5 + wordLines * 24);
-        canvas.print(word);
+        tft.setCursor(5 + lineW, 5 + wordLines * 24);
+        tft.print(word);
         lineW += w;
       }
       int nameRows = (wordLines == 0) ? 1 : (lineW > 0 ? wordLines + 1 : wordLines);
 
       // Distanz rechts oben — wie das Wort "Radar" auf der DontPanic-Seite.
       // Bewusst NICHT gross: RSSI-Distanz ist ein Richtwert, keine Wahrheit.
-      canvas.setTextSize(2);
-      canvas.getTextBounds(distStr, 0, 0, &x1, &y1, &w, &h);
-      canvas.setCursor(168 - w, 7);
-      canvas.print(distStr);
+      tft.setTextSize(2);
+      tft.getTextBounds(distStr, 0, 0, &x1, &y1, &w, &h);
+      tft.setCursor(168 - w, 7);
+      tft.print(distStr);
 
       // MAC gross — ohne Doppelpunkte, damit TextSize 2 auf 170px passt
       if (macStr.length() > 0 && macStr != "-") {
         String macBig = macStr;
         macBig.replace(":", "");
-        canvas.setTextSize(2);
-        canvas.getTextBounds(macBig, 0, 0, &x1, &y1, &w, &h);
+        tft.setTextSize(2);
+        tft.getTextBounds(macBig, 0, 0, &x1, &y1, &w, &h);
         if (w > 160) {
-          canvas.setTextSize(1);
-          canvas.getTextBounds(macBig, 0, 0, &x1, &y1, &w, &h);
+          tft.setTextSize(1);
+          tft.getTextBounds(macBig, 0, 0, &x1, &y1, &w, &h);
         }
-        canvas.setCursor(5, 5 + nameRows * 24);  // direkt unter dem Namen
-        canvas.print(macBig);
+        tft.setCursor(5, 5 + nameRows * 24);  // direkt unter dem Namen
+        tft.print(macBig);
       }
 
       // Kein sinnloses Orange unter der MAC: Kopf endet genau unter dem Inhalt
       int contentBottom = 5 + nameRows * 24 + 28;
       if (contentBottom > ALARM_HEADER_H) contentBottom = ALARM_HEADER_H;
       if (contentBottom < ALARM_HEADER_H) {
-        canvas.fillRect(0, contentBottom, 170, ALARM_HEADER_H - contentBottom, bgColor);
+        tft.fillRect(0, contentBottom, 170, ALARM_HEADER_H - contentBottom, bgColor);
       }
       alarmHeaderBottom = contentBottom;
 
@@ -13509,7 +13505,7 @@ void updateDisplayDraw(){
     // Bei Full-Redraw: Ganzen Bereich löschen (volle Hoehe — wichtig bei
     // dynamischer Zeilenhoehe, sonst bleiben Reste der aelteren Zeilen)
     if (lastDeviceCount > 0 || deviceCount > 0) {
-      canvas.fillRect(0, startY - 5, 170, 295 - startY + 15, bgColor);
+      tft.fillRect(0, startY - 5, 170, 295 - startY + 15, bgColor);
     }
   }
   
@@ -13518,11 +13514,11 @@ void updateDisplayDraw(){
     // Full-Redraw: Alles neu zeichnen
     if (deviceCount == 0 && gMode == MODE_ARMED) {
       // Keine Geräte - zeige "Keine Geräte"
-      canvas.setTextSize(1);
+      tft.setTextSize(1);
       uint16_t emptyTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
-      canvas.setTextColor(emptyTextColor, bgColor);
-      canvas.setCursor(5, startY + 10);
-      canvas.print("Keine Gerate");
+      tft.setTextColor(emptyTextColor, bgColor);
+      tft.setCursor(5, startY + 10);
+      tft.print("Keine Gerate");
     } else {
       // Zeige alle Geräte neu
       for (int i = 0; i < deviceCount && i < maxRows; i++) {
@@ -13540,7 +13536,7 @@ void updateDisplayDraw(){
         //  Redraw und hat den Rahmen spuerbar aufgehalten = 'Aufbau von oben')
         
         // Farbe bestimmen
-        canvas.setTextSize(1);
+        tft.setTextSize(1);
         uint16_t deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
         // MAC-Adressen (oder Labels die eine MAC enthalten) in hellgrau darstellen
         // (aber Special-Colors wie OPEN/AirTag/DJI/Apple behalten Vorrang)
@@ -13575,9 +13571,9 @@ void updateDisplayDraw(){
         if (isCriticalLabel(displayName) || isCriticalLabel(deviceName)) {
           deviceTextColor = ST77XX_RED;
         }
-        canvas.setTextColor(deviceTextColor, bgColor);
-        canvas.setCursor(5, yPos);
-        canvas.print(displayName);
+        tft.setTextColor(deviceTextColor, bgColor);
+        tft.setCursor(5, yPos);
+        tft.print(displayName);
       }
     }
     
@@ -13593,13 +13589,13 @@ void updateDisplayDraw(){
       if (lastDeviceCount > 0) {
         // Lösche alte Geräte-Liste
         int maxHeight = lastDeviceCount * lineHeight + 10;
-        canvas.fillRect(0, startY - 5, 170, maxHeight, bgColor);
+        tft.fillRect(0, startY - 5, 170, maxHeight, bgColor);
         // Zeige "Keine Gerate"
-        canvas.setTextSize(1);
+        tft.setTextSize(1);
         uint16_t emptyTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
-        canvas.setTextColor(emptyTextColor, bgColor);
-        canvas.setCursor(5, startY + 10);
-        canvas.print("Keine Gerate");
+        tft.setTextColor(emptyTextColor, bgColor);
+        tft.setCursor(5, startY + 10);
+        tft.print("Keine Gerate");
         lastDeviceCount = 0;
       }
     } else {
@@ -13613,7 +13609,7 @@ void updateDisplayDraw(){
         // Prüfe ob sich diese Zeile geändert hat
         if (i >= deviceCount) {
           // Gerät wurde entfernt - lösche Zeile
-          canvas.fillRect(0, yPos, 170, lineHeight, bgColor);
+          tft.fillRect(0, yPos, 170, lineHeight, bgColor);
           needsUpdate = true;
         } else if (i >= lastDeviceCount) {
           // Neues Gerät hinzugekommen - zeichne Zeile
@@ -13627,7 +13623,7 @@ void updateDisplayDraw(){
           
           if (currentName != lastName || abs(currentRssi - lastRssi) > 3) {
             // Zeile hat sich geändert - lösche und neu zeichnen
-            canvas.fillRect(0, yPos, 170, lineHeight, bgColor);
+            tft.fillRect(0, yPos, 170, lineHeight, bgColor);
             needsUpdate = true;
           }
         }
@@ -13644,7 +13640,7 @@ void updateDisplayDraw(){
           }
           
           // Farbe bestimmen
-          canvas.setTextSize(1);
+          tft.setTextSize(1);
           uint16_t deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
           bool looksLikeMacLine = (displayName.length() == 17 && displayName.indexOf(':') >= 0) ||
                                   (deviceName.length() == 17 && deviceName.indexOf(':') >= 0) ||
@@ -13677,9 +13673,9 @@ void updateDisplayDraw(){
           if (isCriticalLabel(displayName) || isCriticalLabel(deviceName)) {
             deviceTextColor = ST77XX_RED;
           }
-          canvas.setTextColor(deviceTextColor, bgColor);
-          canvas.setCursor(5, yPos);
-          canvas.print(displayName);
+          tft.setTextColor(deviceTextColor, bgColor);
+          tft.setCursor(5, yPos);
+          tft.print(displayName);
         }
       }
       
@@ -13713,24 +13709,24 @@ void updateDisplayDraw(){
       // Zwei Zahlen gestapelt, ohne Worte und Klammern (Peters Wunsch):
       // oben 'sicher' (orange wenn > 0 = bewiesener Koerper), darunter
       // 'vermutlich' (SOFT_GRAY = Hinweis). Size 2 wie gewaehlt.
-      canvas.setTextSize(2);
+      tft.setTextSize(2);
       int16_t px1, py1;
       uint16_t pw, ph;
       // Schmale Box rechts (Peters Fix): zwei Stellen genuegen, '99+' als
       // ehrliche Obergrenze — die Box darf 'Radar active'/'Panic' nicht
       // mehr am rechten Rand anschneiden.
       // Vertikal mittig zu 'Don't/Panic' (Textblock y=5..57, Zentrum 31)
-      canvas.fillRect(130, 10, 40, 42, bgColor);
+      tft.fillRect(130, 10, 40, 42, bgColor);
       String sA = (nCertain > 99) ? String("99+") : String(nCertain);
-      canvas.setTextColor(nCertain > 0 ? DARK_ORANGE : SOFT_GRAY, bgColor);
-      canvas.getTextBounds(sA, 0, 0, &px1, &py1, &pw, &ph);
-      canvas.setCursor(168 - pw, 13);
-      canvas.print(sA);
+      tft.setTextColor(nCertain > 0 ? DARK_ORANGE : SOFT_GRAY, bgColor);
+      tft.getTextBounds(sA, 0, 0, &px1, &py1, &pw, &ph);
+      tft.setCursor(168 - pw, 13);
+      tft.print(sA);
       String sB = (nLikely > 99) ? String("99+") : String(nLikely);
-      canvas.setTextColor(SOFT_GRAY, bgColor);
-      canvas.getTextBounds(sB, 0, 0, &px1, &py1, &pw, &ph);
-      canvas.setCursor(168 - pw, 33);
-      canvas.print(sB);
+      tft.setTextColor(SOFT_GRAY, bgColor);
+      tft.getTextBounds(sB, 0, 0, &px1, &py1, &pw, &ph);
+      tft.setCursor(168 - pw, 33);
+      tft.print(sB);
     }
   }
   
@@ -13743,28 +13739,19 @@ void updateDisplayDraw(){
     // IST, plus Version — NUR auf 'Searchin'. Untere Zeilen unter der
     // Liste (endet bei 295). DontPanic und Alarm bleiben frei.
     if (gMode == MODE_LEARN && !gAlarmActive) {
-      canvas.setTextSize(1);
-      canvas.fillRect(0, 295, 170, 25, bgColor);
+      tft.setTextSize(1);
+      tft.fillRect(0, 295, 170, 25, bgColor);
       // (Peters Wunsch: keine 'Situation awareness device'-Zeile —
       //  der Satz oben erklaert das Geraet bereits.)
-      canvas.setTextColor(LIGHT_GRAY, bgColor);
+      tft.setTextColor(LIGHT_GRAY, bgColor);
       int16_t vx1, vy1;
       uint16_t vw, vh;
-      canvas.getTextBounds(FIRMWARE_VERSION, 0, 0, &vx1, &vy1, &vw, &vh);
-      canvas.setCursor(165 - vw, 305);  // Version rechts unten, allein
-      canvas.print(FIRMWARE_VERSION);
+      tft.getTextBounds(FIRMWARE_VERSION, 0, 0, &vx1, &vy1, &vw, &vh);
+      tft.setCursor(165 - vw, 305);  // Version rechts unten, allein
+      tft.print(FIRMWARE_VERSION);
     } else {
-      canvas.fillRect(0, 295, 170, 25, bgColor);  // Reste entfernen
+      tft.fillRect(0, 295, 170, 25, bgColor);  // Reste entfernen
     }
-  }
-}
-
-// Zeigt den fertigen Frame in einem Ruck an — smooth switching,
-// kein Top-Down-Sweep mehr beim Moduswechsel oder Radar-Toggle.
-void updateDisplay(){
-  updateDisplayDraw();
-  if (canvas.getBuffer()) {
-    tft.drawRGBBitmap(0, 0, canvas.getBuffer(), 170, 320);
   }
 }
 
@@ -13946,16 +13933,11 @@ void setup() {
   // Display um 180° drehen, damit es lesbar ist wenn USB-C unten ist.
   // ST7789: Rotation 0=0°, 1=90°, 2=180°, 3=270°
   tft.setRotation(2);  // 180 Grad (USB-C unten)
-  // Framepuffer muss da sein (108 KB) — wenn nicht, hilft nur ein Neustart
-  if (!canvas.getBuffer()) {
-    delay(2000);
-    ESP.restart();
-  }
   
   // Screen sofort auf die richtige Hintergrundfarbe setzen (basierend auf Modus)
   // Backlight ist bereits an, daher kein sichtbarer Übergang
   uint16_t initialBgColor = getBgColor();
-  canvas.fillScreen(initialBgColor);
+  tft.fillScreen(initialBgColor);
   delay(50);
   
   // Keine Verzögerung - Display ist bereits auf richtiger Farbe
