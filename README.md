@@ -1,6 +1,6 @@
-# 🛡️ DontPanik
+# 🛡️ DontPanic
 
-> **"DontPanik — otherwise I call you."**
+> **"DontPanic — otherwise I call you."**
 
 ![DontPanik Live-Liste](assets/dontpanik_liste.jpg)
 
