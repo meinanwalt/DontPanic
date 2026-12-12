@@ -120,6 +120,28 @@ static void piezoStart(int count) {
   gBeepNextAt = millis();
 }
 
+// ---- Personen-Zwei-Zahlen (Peters Idee: 'sicher' + 'vermutlich') ----
+// Ohne Clustering-Ballast: jede Listenzeile ist ein Indiz.
+// SICHER    = Aktivitaet die einen Koerper BEWEIST (getragen, entsperrt,
+//             Telefonat, Audio).
+// VERMUTLICH = personengetragenes Geraet ohne Beweis (iPhone, Pods, Tags,
+//             FindMy, Fast Pair, Handoff).
+// Orte (WLAN, Soundbar, AirPlay-Ziel) und unbekannte MACs zaehlen NICHT.
+static bool isPersonCertainLabel(const String& s) {
+  return s.indexOf("getragen") >= 0 || s.indexOf("entsperrt") >= 0 ||
+         s.indexOf("Telefonat") >= 0 || s.indexOf("(Audio)") >= 0;
+}
+static bool isPersonLikelyLabel(const String& s) {
+  if (isPersonCertainLabel(s)) return false;
+  return s.indexOf("iPhone") >= 0 || s.indexOf("AirPods") >= 0 ||
+         s.indexOf("Fake") >= 0 || s.indexOf("Beats") >= 0 ||
+         s.indexOf("Watch") >= 0 || s.indexOf("FindMy") >= 0 ||
+         s.indexOf("SmartTag") >= 0 || s.indexOf("AirTag") >= 0 ||
+         s.indexOf("Handoff") >= 0 || s.indexOf("Fast Pair") >= 0 ||
+         s.indexOf("Tracker") >= 0 || s.indexOf("Jabra") >= 0 ||
+         s.indexOf("Buds") >= 0 || s.indexOf("Elite") >= 0;
+}
+
 static void piezoUpdate() {
   uint32_t now = millis();
   if (gBeepOn && (int32_t)(now - gBeepEndAt) >= 0) {
@@ -13596,6 +13618,38 @@ void updateDisplay(){
       tft.setCursor(170 - rw - 2, 49);  // Unten bündig mit "Panic" (endet y=57)
       tft.print("Radar");
       lastLdStr = radarSig;
+    }
+  }
+
+  // Personen-Zwei-Zahlen oben rechts (Peters Wunsch): 'sicher' und
+  // 'vermutlich' — rechtsbuendig ueber dem Radar-Wort, nur auf den
+  // Scan-Bildschirmen. Alarm bleibt frei.
+  if (modeTwoLinesLeft && !gAlarmActive) {
+    int nCertain = 0, nLikely = 0;
+    for (int i = 0; i < deviceCount; i++) {
+      String nm = translateMacAddressIfNeeded(devices[i].name);
+      if (isPersonCertainLabel(nm)) nCertain++;
+      else if (isPersonLikelyLabel(nm)) nLikely++;
+    }
+    static int lastCertain = -1, lastLikely = -1;
+    if (nCertain != lastCertain || nLikely != lastLikely || needsFullRedraw) {
+      lastCertain = nCertain;
+      lastLikely = nLikely;
+      String l1 = "sicher " + String(nCertain);
+      String l2 = "vermutlich " + String(nLikely);
+      tft.setTextSize(1);
+      int16_t px1, py1;
+      uint16_t pw, ph;
+      tft.fillRect(96, 4, 74, 26, bgColor);
+      // 'sicher' orange wenn > 0 (da ist wirklich jemand), sonst grau
+      tft.setTextColor(nCertain > 0 ? DARK_ORANGE : LIGHT_GRAY, bgColor);
+      tft.getTextBounds(l1, 0, 0, &px1, &py1, &pw, &ph);
+      tft.setCursor(168 - pw, 7);
+      tft.print(l1);
+      tft.setTextColor(LIGHT_GRAY, bgColor);
+      tft.getTextBounds(l2, 0, 0, &px1, &py1, &pw, &ph);
+      tft.setCursor(168 - pw, 19);
+      tft.print(l2);
     }
   }
   
