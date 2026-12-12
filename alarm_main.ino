@@ -13715,7 +13715,7 @@ void updateDisplay(){
       else if (isPersonLikelyLabel(nm)) nLikely += n;
     }
     static int lastCertain = -1, lastLikely = -1;
-    if (nCertain != lastCertain || nLikely != lastLikely || needsFullRedraw) {
+    if (nCertain != lastCertain || nLikely != lastLikely || needsFullRedraw || radarOnlyChange) {
       lastCertain = nCertain;
       lastLikely = nLikely;
       // Zwei Zahlen gestapelt, ohne Worte und Klammern (Peters Wunsch):
