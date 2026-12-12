@@ -13569,14 +13569,16 @@ void updateDisplay(){
     static bool versionWasVisible = false;
     // Prüfen ob Version gerade sichtbar ist (aus dem Mode-Block)
     // Wir verwenden einen eigenen Timer hier
-    // Version PERMANENT auf den Scan-Bildschirmen (Peters Wunsch: kein
-    // 5-Sekunden-Verschwinden mehr). Unten im reservierten Streifen y=305,
-    // unter der Liste (endet bei 295). Alarm-Bildschirme bleiben frei.
-    if (!gAlarmActive) {
+    // Version PERMANENT — aber NUR auf dem Such-Bildschirm (Searchin),
+    // Peters Korrektur: DontPanic und Alarm bleiben frei. Unten im
+    // reservierten Streifen y=305, unter der Liste (endet bei 295).
+    if (gMode == MODE_LEARN && !gAlarmActive) {
       tft.setTextSize(1);
       tft.setTextColor(TEXT_GRAY, bgColor);
       tft.setCursor(5, 305);
       tft.print(FIRMWARE_VERSION);
+    } else {
+      tft.fillRect(0, 300, 170, 16, bgColor);  // Reste entfernen
     }
   }
 }
