@@ -13244,9 +13244,10 @@ void updateDisplay(){
           // wie beim Alarm-Titel.
           const char* lines[8] = {"Don't", "Panic,", "we", "continuously",
                                   "scan your", "EM Field", "and notify", "you"};
-          tft.setTextColor(SOFT_GRAY, bgColor);  // Peters Apple-Auge: etwas dunkleres Grau
           for (int wi = 0; wi < 8; wi++) {
             String w = lines[wi];
+            // 'Don't Panic,' in Orange (Identitaet), der Rest in Grau
+            tft.setTextColor(wi < 2 ? DARK_ORANGE : SOFT_GRAY, bgColor);
             tft.setTextSize(3);
             int16_t wx1, wy1;
             uint16_t ww, wh;
@@ -13714,16 +13715,17 @@ void updateDisplay(){
       // Schmale Box rechts (Peters Fix): zwei Stellen genuegen, '99+' als
       // ehrliche Obergrenze — die Box darf 'Radar active'/'Panic' nicht
       // mehr am rechten Rand anschneiden.
-      tft.fillRect(130, 4, 40, 40, bgColor);
+      // Vertikal mittig zu 'Don't/Panic' (Textblock y=5..57, Zentrum 31)
+      tft.fillRect(130, 10, 40, 42, bgColor);
       String sA = (nCertain > 99) ? String("99+") : String(nCertain);
       tft.setTextColor(nCertain > 0 ? DARK_ORANGE : SOFT_GRAY, bgColor);
       tft.getTextBounds(sA, 0, 0, &px1, &py1, &pw, &ph);
-      tft.setCursor(168 - pw, 6);
+      tft.setCursor(168 - pw, 13);
       tft.print(sA);
       String sB = (nLikely > 99) ? String("99+") : String(nLikely);
       tft.setTextColor(SOFT_GRAY, bgColor);
       tft.getTextBounds(sB, 0, 0, &px1, &py1, &pw, &ph);
-      tft.setCursor(168 - pw, 26);
+      tft.setCursor(168 - pw, 33);
       tft.print(sB);
     }
   }
