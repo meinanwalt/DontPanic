@@ -13620,7 +13620,9 @@ void updateDisplay(){
   
   // Radar-Wort oben rechts — NUR im DontPanic-Modus (neben "Don't/Panic")
   // ORANGE = aktiv (Stimme), HELLGRAU = inaktiv. Unten bündig mit der "Panic"-Zeile (Textende y=57).
-  if (modeTwoLinesLeft) {
+  if (modeTwoLinesLeft && gMode != MODE_LEARN) {
+    // Peters Korrektur: Radar ist schaltbar, braucht auf 'Searchin' aber
+    // keine Anzeige. Auf DontPanic bleibt der Status sichtbar.
     String radarSig = gRadarEnabled ? "Radar|on" : "Radar|off";
     if (radarSig != lastLdStr || needsFullRedraw) {
       tft.setTextSize(1);
@@ -13638,7 +13640,8 @@ void updateDisplay(){
   // Personen-Zwei-Zahlen oben rechts (Peters Wunsch): 'sicher' und
   // 'vermutlich' — rechtsbuendig ueber dem Radar-Wort, nur auf den
   // Scan-Bildschirmen. Alarm bleibt frei.
-  if (modeTwoLinesLeft && !gAlarmActive) {
+  if (modeTwoLinesLeft && !gAlarmActive && gMode != MODE_LEARN) {
+    // Peters Korrektur: auf 'Searchin' keine Zahlen — nur Phrase + Liste.
     int nCertain = 0, nLikely = 0;
     for (int i = 0; i < deviceCount; i++) {
       String nm = translateMacAddressIfNeeded(devices[i].name);
