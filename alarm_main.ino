@@ -13192,13 +13192,21 @@ void updateDisplay(){
       tft.setTextColor(modeTextColor, bgColor);  // Verwende spezielle Farbe für Mode-Text
       if (modeTwoLinesLeft) {
         if (gMode == MODE_LEARN) {
-          // Peters Satz: der Bildschirm FUELLT sich mit einem Gedanken,
-          // ein Wort pro Zeile, TextSize 3 wie 'Don't/Panic'.
-          const char* words[8] = {"Don't", "Panic,", "we", "are", "aware", "of", "your", "field"};
+          // Peters Satz (8 Zeilen): der Bildschirm erklaert das Geraet.
+          // Zeilen die bei Size 3 zu breit sind ('continuously', 'and
+          // notify') fallen automatisch auf Size 2 — gleiche Philosophie
+          // wie beim Alarm-Titel.
+          const char* lines[8] = {"Don't", "Panic,", "we", "continuously",
+                                  "scan your", "EM Field", "and notify", "you"};
           for (int wi = 0; wi < 8; wi++) {
+            String w = lines[wi];
             tft.setTextSize(3);
+            int16_t wx1, wy1;
+            uint16_t ww, wh;
+            tft.getTextBounds(w, 0, 0, &wx1, &wy1, &ww, &wh);
+            if (ww > 160) tft.setTextSize(2);
             tft.setCursor(5, 5 + wi * 28);
-            tft.print(words[wi]);
+            tft.print(w);
           }
         } else {
           // Zwei Wörter linksbündig, je eigene Zeile
