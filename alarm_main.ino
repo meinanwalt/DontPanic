@@ -13191,11 +13191,24 @@ void updateDisplay(){
       tft.setTextSize(3);
       tft.setTextColor(modeTextColor, bgColor);  // Verwende spezielle Farbe für Mode-Text
       if (modeTwoLinesLeft) {
-        // Zwei Wörter linksbündig, je eigene Zeile
-        tft.setCursor(5, 5);
-        tft.print(gMode == MODE_LEARN ? "Searchin" : "Don't");
-        tft.setCursor(5, 33);
-        tft.print(gMode == MODE_LEARN ? "field" : "Panic");
+        if (gMode == MODE_LEARN) {
+          // Peters Start-Screen: die Phrase in denselben grossen Lettern
+          // wie 'Don't/Panic' — ein Wort pro Zeile, TextSize 3.
+          // 'EMF' ist Peters Kuerzel fuer das was wir tun: das
+          // elektromagnetische Feld der Mitmenschen lesen.
+          const char* words[6] = {"Dont", "panic,", "we", "scan", "your", "EMF"};
+          for (int wi = 0; wi < 6; wi++) {
+            tft.setTextSize(3);
+            tft.setCursor(5, 5 + wi * 28);
+            tft.print(words[wi]);
+          }
+        } else {
+          // Zwei Wörter linksbündig, je eigene Zeile
+          tft.setCursor(5, 5);
+          tft.print("Don't");
+          tft.setCursor(5, 33);
+          tft.print("Panic");
+        }
       } else {
         int16_t x1, y1;
         uint16_t w, h;
@@ -13352,7 +13365,8 @@ void updateDisplay(){
   if (gAlarmActive) {
     startY = alarmHeaderBottom + lineHeight;  // 1 Zeile schwarz unter dem Orange-Block
   } else {
-    int headBottom = modeTwoLinesLeft ? (33 + 24) : (5 + 24);  // Mode-Text Ende (Size 3 = 24px Hoehe)
+    int headBottom = (gMode == MODE_LEARN) ? (5 + 5 * 28 + 24)   // 6-zeilige Phrase: 'EMF' endet bei 169
+                       : (modeTwoLinesLeft ? (33 + 24) : (5 + 24));  // Mode-Text Ende (Size 3 = 24px Hoehe)
     startY = headBottom + lineHeight;
   }
   int maxRows = (295 - startY) / lineHeight;  // unten bleibt Radar-Status reserviert
@@ -13665,17 +13679,13 @@ void updateDisplay(){
       tft.setTextSize(1);
       tft.fillRect(0, 295, 170, 25, bgColor);
       tft.setTextColor(TEXT_GRAY, bgColor);
-      tft.setCursor(5, 297);
+      tft.setCursor(5, 301);  // Was-bin-ich-Zeile (gross spricht die Phrase)
       tft.print("Situation awareness device");
-      tft.setCursor(5, 305);
-      tft.print("Dont panic, otherwise");
-      tft.setCursor(5, 313);
-      tft.print("we call you");
       tft.setTextColor(LIGHT_GRAY, bgColor);
       int16_t vx1, vy1;
       uint16_t vw, vh;
       tft.getTextBounds(FIRMWARE_VERSION, 0, 0, &vx1, &vy1, &vw, &vh);
-      tft.setCursor(165 - vw, 313);  // Version rechts auf der 3. Zeile
+      tft.setCursor(165 - vw, 311);  // Version rechts, eigene Zeile
       tft.print(FIRMWARE_VERSION);
     } else {
       tft.fillRect(0, 295, 170, 25, bgColor);  // Reste entfernen
