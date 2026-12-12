@@ -13674,13 +13674,16 @@ void updateDisplay(){
       tft.setTextSize(2);
       int16_t px1, py1;
       uint16_t pw, ph;
-      tft.fillRect(96, 4, 74, 40, bgColor);
-      String sA = String(nCertain);
+      // Schmale Box rechts (Peters Fix): zwei Stellen genuegen, '99+' als
+      // ehrliche Obergrenze — die Box darf 'Radar active'/'Panic' nicht
+      // mehr am rechten Rand anschneiden.
+      tft.fillRect(130, 4, 40, 40, bgColor);
+      String sA = (nCertain > 99) ? String("99+") : String(nCertain);
       tft.setTextColor(nCertain > 0 ? DARK_ORANGE : SOFT_GRAY, bgColor);
       tft.getTextBounds(sA, 0, 0, &px1, &py1, &pw, &ph);
       tft.setCursor(168 - pw, 6);
       tft.print(sA);
-      String sB = String(nLikely);
+      String sB = (nLikely > 99) ? String("99+") : String(nLikely);
       tft.setTextColor(SOFT_GRAY, bgColor);
       tft.getTextBounds(sB, 0, 0, &px1, &py1, &pw, &ph);
       tft.setCursor(168 - pw, 26);
@@ -13807,6 +13810,7 @@ static void handleRadarToggleButton() {
   if (!raw && !longPressFired && pressedSince > 0 && (uint32_t)(now - pressedSince) >= RADAR_LONGPRESS_MS) {
     longPressFired = true;
     gRadarEnabled = !gRadarEnabled;
+    piezoStart(gRadarEnabled ? 2 : 1);  // Knopf-Spass: 2x piep = Radar an, 1x = aus
 
     // Reset Radar-State, damit beim Re-Enable nicht sofort ein "alter" Zustand Alarm triggert
     gLd1020ConsecHits = 0;
