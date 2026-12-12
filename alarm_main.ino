@@ -692,7 +692,7 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
 static std::map<String, uint32_t> gTempWhitelist;  // MAC -> letzte Sichtung (ms)
 static std::set<String> gLabelWhitelist; // Label-Whitelist (nur LEARN/Diagnose)
 static std::map<String, uint32_t> gAlarmMuteUntil;
-static std::map<String, uint8_t> gConsecStrongHits;  // Per-Label consecutive hits
+static std::map<String, uint8_t> gConsecStrongHits;  // Per-MAC consecutive hits (Fix 1: keine geräteübergreifenden Zaehler)
 static std::map<String, int> gRssiEma;  // EMA der RSSI-Werte
 
 static String normLabelKey(const String& s){
@@ -11953,13 +11953,16 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
   }
 
   {
-    String lkey = normLabelKey(label);
-    uint8_t &hits = gConsecStrongHits[lkey];
+    // Fix 1 (Peters Wunsch): Treffer zaehlen PRO MAC, nicht pro Label.
+    // Vorher bildeten drei 'iPhone (ruhig)' mit je einem starken Paket
+    // zusammen 3 Treffer = Alarm. Jetzt muss DASSELBE Geraet 2x stark sein.
+    uint8_t &hits = gConsecStrongHits[mac];
     if (alarmRelevant && rssiE >= BLE_ALARM_RSSI_DBM) {
       if (hits < 250) hits++;
     } else {
       hits = 0;
     }
+    if (gConsecStrongHits.size() > 48) gConsecStrongHits.clear();  // Speicherbremse gegen MAC-Rotation
   }
 
   // Diagnose: Warum feuert kein Alarm? (rate-limited 1x/2s pro Label)
@@ -11972,7 +11975,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
                  String(inWhitelist(mac) ? "[MAC-Whitelist] " : "") +
                  String(inLabelWhitelist(label) ? "[Label-Whitelist] " : "") +
                  String(isDeviceMuted(label) ? "[Muted] " : "") +
-                 String(gConsecStrongHits[normLabelKey(label)] < ALARM_MIN_CONSEC_HITS ? "[Zu wenige Hits]" : "[ALLE OK]"));
+                 String(gConsecStrongHits[mac] < ALARM_MIN_CONSEC_HITS ? "[Zu wenige Hits]" : "[ALLE OK]"));
     }
   }
 
@@ -11988,7 +11991,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
       && !inWhitelist(mac)
       && !isDeviceMuted(label)
       && emaGet(label) >= BLE_ALARM_RSSI_DBM
-      && gConsecStrongHits[normLabelKey(label)] >= ALARM_MIN_CONSEC_HITS)
+      && gConsecStrongHits[mac] >= ALARM_MIN_CONSEC_HITS)
   {
     if (!gAlarmActive) {
       gLastAlarmInfo  = label;
