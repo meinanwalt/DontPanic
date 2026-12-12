@@ -13162,8 +13162,14 @@ void updateDisplay(){
   }
   
   // Full redraw wenn sich Hintergrundfarbe, Alarm-Status, Modus ODER Modus-String ändert
+  // AUSNAHME (Peters Wunsch: smooth switchen): Radar-Toggle
+  // 'DontPanic' <-> 'DontPanic|radar' ist KEIN Full-Redraw — nur der
+  // Wort-Bereich wird neu gemalt, die Zahlen (x>=130) und die Liste bleiben.
+  bool radarOnlyChange = (currentModeStr != lastModeStr) &&
+                         currentModeStr.startsWith("DontPanic") &&
+                         lastModeStr.startsWith("DontPanic");
   bool needsFullRedraw = (bgColor != lastBgColor) || (gAlarmActive != lastAlarmState) || 
-                         (gMode != lastMode) || (currentModeStr != lastModeStr);
+                         (gMode != lastMode) || ((currentModeStr != lastModeStr) && !radarOnlyChange);
   
   // Update lastMode
   if (gMode != lastMode) {
@@ -13196,6 +13202,12 @@ void updateDisplay(){
     lastAlarmHeader = "";
     lastLdStr = "";
     lastDeviceCount = -1;
+  }
+
+  if (radarOnlyChange) {
+    // Nur die Woerter ('Don't/Panic' <-> 'Radar active') loeschen — bis x=122,
+    // die Zahlen bei x>=130 bleiben unangetastet (smooth, kein Sweep).
+    tft.fillRect(0, 0, 122, 62, bgColor);
   }
   
   // Im Alarm-Modus dunkles Grau für besseren Kontrast, sonst helles Grau
