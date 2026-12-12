@@ -13205,9 +13205,9 @@ void updateDisplay(){
   }
 
   if (radarOnlyChange) {
-    // Nur die Woerter ('Don't/Panic' <-> 'Radar active') loeschen — bis x=122,
-    // die Zahlen bei x>=130 bleiben unangetastet (smooth, kein Sweep).
-    tft.fillRect(0, 0, 122, 62, bgColor);
+    // Nur die Woerter ('Don't/Panic..' <-> 'Radar active') loeschen — bis x=136
+    // ('Panic..' reicht bis 131); die Zahlen werden im selben Frame neu gemalt.
+    tft.fillRect(0, 0, 136, 62, bgColor);
   }
   
   // Im Alarm-Modus dunkles Grau für besseren Kontrast, sonst helles Grau
@@ -13254,7 +13254,7 @@ void updateDisplay(){
           // Zeilen die bei Size 3 zu breit sind ('continuously', 'and
           // notify') fallen automatisch auf Size 2 — gleiche Philosophie
           // wie beim Alarm-Titel.
-          const char* lines[8] = {"Don't", "Panic,", "we", "continuously",
+          const char* lines[8] = {"Don't", "Panic..", "we", "continuously",
                                   "scan your", "EM Field", "and notify", "you"};
           for (int wi = 0; wi < 8; wi++) {
             String w = lines[wi];
@@ -13283,7 +13283,7 @@ void updateDisplay(){
             tft.setCursor(5, 5);
             tft.print("Don't");
             tft.setCursor(5, 33);
-            tft.print("Panic");
+            tft.print("Panic..");
           }
         }
       } else {
