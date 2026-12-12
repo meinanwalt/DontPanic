@@ -9909,6 +9909,39 @@ static String detectAndroidLabel(const NimBLEAdvertisedDevice* adv, uint16_t com
     return label;
   }
 
+  // 4) Samsung EasySetup (Company 0x0075): Galaxy Watch/Buds-Kopplungs-Popup
+  // Formate (Bruce/Flipper ble_spam, BLE-Payloads): FF 75 00 01 ... = Watch
+  // (Len 0x0E), FF 75 00 42 ... = Buds. Rest generisch.
+  if (companyId == 0x0075) {
+    std::vector<uint8_t> sPayload = adv->getPayload();
+    for (size_t i = 1; i + 3 < sPayload.size(); ++i) {
+      if (sPayload[i] == 0xFF && sPayload[i + 1] == 0x75 && sPayload[i + 2] == 0x00) {
+        uint8_t type = sPayload[i + 3];
+        if (type == 0x01 && sPayload[i - 1] == 0x0E) return "Galaxy Watch (EasySetup)";
+        if (type == 0x42) return "Galaxy Buds (EasySetup)";
+        return "Samsung (EasySetup)";
+      }
+    }
+    return "Samsung (EasySetup)";
+  }
+
+  // 5) Microsoft Swift Pair / CDP (Company 0x0006)
+  // Swift Pair Beacon 0x03 (+ Sub-Scenario 0x00/0x01/0x02, Reserved 0x80) wird
+  // laut MS-Doku NUR im Kopplungsmodus gesendet = jemand koppelt gerade.
+  // CDP Beacon 0x01 = Nearby/Continue-on-PC-Umgebung.
+  if (companyId == 0x0006) {
+    std::vector<uint8_t> mPayload = adv->getPayload();
+    for (size_t i = 1; i + 3 < mPayload.size(); ++i) {
+      if (mPayload[i] == 0xFF && mPayload[i + 1] == 0x06 && mPayload[i + 2] == 0x00) {
+        uint8_t beacon = mPayload[i + 3];
+        if (beacon == 0x03) return "Microsoft Swift Pair (Kopplung)";
+        if (beacon == 0x01) return "Microsoft (CDP)";
+        return "Microsoft (Beacon)";
+      }
+    }
+    return "Microsoft (Beacon)";
+  }
+
   return "";
 }
 
@@ -13524,7 +13557,9 @@ void updateDisplay(){
           deviceTextColor = TURQUOISE;
         } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
           deviceTextColor = DJI_ORANGE;
-        } else if (displayName.indexOf("Microsoft") >= 0 || deviceName.indexOf("Microsoft") >= 0) {
+        } else if (displayName.indexOf("Microsoft") >= 0 || deviceName.indexOf("Microsoft") >= 0 ||
+                   displayName.indexOf("Samsung") >= 0 || deviceName.indexOf("Samsung") >= 0 ||
+                   displayName.indexOf("Galaxy") >= 0 || deviceName.indexOf("Galaxy") >= 0) {
           deviceTextColor = MICROSOFT_BLUE;  // testweise blau (Peters Wunsch)
         } else if (isAppleDisplayLabel(displayName) || isAppleDisplayLabel(deviceName) || isAppleDisplayLabel(originalName)) {
           deviceTextColor = APPLE_VIOLET;  // die ganze Apfelwelt lila (Peters Design)
@@ -13624,7 +13659,9 @@ void updateDisplay(){
             deviceTextColor = TURQUOISE;
           } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
             deviceTextColor = DJI_ORANGE;
-          } else if (displayName.indexOf("Microsoft") >= 0 || deviceName.indexOf("Microsoft") >= 0) {
+          } else if (displayName.indexOf("Microsoft") >= 0 || deviceName.indexOf("Microsoft") >= 0 ||
+                   displayName.indexOf("Samsung") >= 0 || deviceName.indexOf("Samsung") >= 0 ||
+                   displayName.indexOf("Galaxy") >= 0 || deviceName.indexOf("Galaxy") >= 0) {
             deviceTextColor = MICROSOFT_BLUE;  // testweise blau (Peters Wunsch)
           } else if (isAppleDisplayLabel(displayName) || isAppleDisplayLabel(deviceName) || isAppleDisplayLabel(originalName)) {
             deviceTextColor = APPLE_VIOLET;  // die ganze Apfelwelt lila (Peters Design)
