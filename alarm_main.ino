@@ -12897,6 +12897,7 @@ void checkLd1020Sensor() {
 #define DARK_ORANGE 0xFC00
 // Hellgrau für offene WLANs (RGB565: RGB(165, 165, 165) = 0xAD55)
 #define LIGHT_GRAY 0xAD55
+#define SOFT_GRAY  0x94B2  // Peters Apple-Auge: etwas dunkler als LIGHT_GRAY (Search-Screen)
 // Dunkleres Grau für MAC-Adressen als Kontrast zu normalem Text (RGB565: RGB(128,128,128) = 0x8410)
 #define MAC_GRAY 0x8410
 // Thermal-Graustufen: Hintergrund wird grauer je mehr gedrosselt wird (nur ohne Alarm!)
@@ -13124,7 +13125,7 @@ void updateDisplay(){
   } else if (gAlarmActive) {
     currentModeStr = "";  // Bei Alarm kein Mode-Text
   } else {
-    currentModeStr = "DontPanic";  // MUSS exakt zu modeStr unten passen (sonst Flackern!)
+    currentModeStr = gRadarEnabled ? "DontPanic|radar" : "DontPanic";  // MUSS exakt zu modeStr unten passen (sonst Flackern!)
   }
   
   // Full redraw wenn sich Hintergrundfarbe, Alarm-Status, Modus ODER Modus-String ändert
@@ -13187,7 +13188,7 @@ void updateDisplay(){
     modeStr = "Searching+field";  // zwei Zeilen wie "Don't/Panic"
     modeTwoLinesLeft = true;
   } else if (!gAlarmActive) {
-    modeStr = "DontPanic";  // ARMED ohne Alarm
+    modeStr = gRadarEnabled ? "DontPanic|radar" : "DontPanic";  // ARMED ohne Alarm; Radar-Wechsel erzwingt Redraw
     modeTextColor = DARK_ORANGE;  // DontPanic in Alarm-Hintergrundfarbe (Orange)
     modeTwoLinesLeft = true;
   } else {
@@ -13210,7 +13211,7 @@ void updateDisplay(){
           // wie beim Alarm-Titel.
           const char* lines[8] = {"Don't", "Panic,", "we", "continuously",
                                   "scan your", "EM Field", "and notify", "you"};
-          tft.setTextColor(LIGHT_GRAY, bgColor);  // Peters Apple-Auge: weiches Grau statt Weiss
+          tft.setTextColor(SOFT_GRAY, bgColor);  // Peters Apple-Auge: etwas dunkleres Grau
           for (int wi = 0; wi < 8; wi++) {
             String w = lines[wi];
             tft.setTextSize(3);
@@ -13222,11 +13223,22 @@ void updateDisplay(){
             tft.print(w);
           }
         } else {
-          // Zwei Wörter linksbündig, je eigene Zeile
-          tft.setCursor(5, 5);
-          tft.print("Don't");
-          tft.setCursor(5, 33);
-          tft.print("Panic");
+          // Peters blendende Idee: der Radar-Status IST der Modustext.
+          // Radar an = 'Radar active' in ROT statt 'Don't Panic' (orange)
+          // — spart den Status-Knopf oben rechts.
+          if (gRadarEnabled) {
+            tft.setTextColor(ST77XX_RED, bgColor);
+            tft.setCursor(5, 5);
+            tft.print("Radar");
+            tft.setCursor(5, 33);
+            tft.print("active");
+          } else {
+            tft.setTextColor(modeTextColor, bgColor);
+            tft.setCursor(5, 5);
+            tft.print("Don't");
+            tft.setCursor(5, 33);
+            tft.print("Panic");
+          }
         }
       } else {
         int16_t x1, y1;
@@ -13637,24 +13649,8 @@ void updateDisplay(){
     }
   }
   
-  // Radar-Wort oben rechts — NUR im DontPanic-Modus (neben "Don't/Panic")
-  // ORANGE = aktiv (Stimme), HELLGRAU = inaktiv. Unten bündig mit der "Panic"-Zeile (Textende y=57).
-  if (modeTwoLinesLeft && gMode != MODE_LEARN) {
-    // Peters Korrektur: Radar ist schaltbar, braucht auf 'Searchin' aber
-    // keine Anzeige. Auf DontPanic bleibt der Status sichtbar.
-    String radarSig = gRadarEnabled ? "Radar|on" : "Radar|off";
-    if (radarSig != lastLdStr || needsFullRedraw) {
-      tft.setTextSize(1);
-      int16_t rx1, ry1;
-      uint16_t rw, rh;
-      tft.getTextBounds("Radar", 0, 0, &rx1, &ry1, &rw, &rh);
-      tft.fillRect(170 - rw - 6, 45, rw + 8, 14, bgColor);
-      tft.setTextColor(gRadarEnabled ? DARK_ORANGE : LIGHT_GRAY, bgColor);
-      tft.setCursor(170 - rw - 2, 49);  // Unten bündig mit "Panic" (endet y=57)
-      tft.print("Radar");
-      lastLdStr = radarSig;
-    }
-  }
+  // (Radar-Wort entfernt: Peters Idee — der Radar-Status lebt jetzt im
+  //  Modustext 'Radar active' in Rot. Spart den Knopf oben rechts.)
 
   // Personen-Zwei-Zahlen oben rechts (Peters Wunsch): 'sicher' und
   // 'vermutlich' — rechtsbuendig ueber dem Radar-Wort, nur auf den
@@ -13672,22 +13668,22 @@ void updateDisplay(){
     if (nCertain != lastCertain || nLikely != lastLikely || needsFullRedraw) {
       lastCertain = nCertain;
       lastLikely = nLikely;
-      // Kompakt 'sicher (vermutlich)' ohne Worte — die Farbe beschriftet:
-      // vordere Zahl orange wenn > 0 (bewiesener Koerper = unsere Stimme),
-      // Klammer grau (Hinweis). Liest sich als eine Marke.
-      String sA = String(nCertain);
-      String sB = " (" + String(nLikely) + ")";
+      // Zwei Zahlen gestapelt, ohne Worte und Klammern (Peters Wunsch):
+      // oben 'sicher' (orange wenn > 0 = bewiesener Koerper), darunter
+      // 'vermutlich' (SOFT_GRAY = Hinweis). Size 2 wie gewaehlt.
       tft.setTextSize(2);
       int16_t px1, py1;
       uint16_t pw, ph;
-      tft.fillRect(96, 4, 74, 22, bgColor);
-      tft.getTextBounds(sA + sB, 0, 0, &px1, &py1, &pw, &ph);
-      int px = 168 - pw;
-      if (px < 96) px = 96;
-      tft.setTextColor(nCertain > 0 ? DARK_ORANGE : LIGHT_GRAY, bgColor);
-      tft.setCursor(px, 8);
+      tft.fillRect(96, 4, 74, 40, bgColor);
+      String sA = String(nCertain);
+      tft.setTextColor(nCertain > 0 ? DARK_ORANGE : SOFT_GRAY, bgColor);
+      tft.getTextBounds(sA, 0, 0, &px1, &py1, &pw, &ph);
+      tft.setCursor(168 - pw, 6);
       tft.print(sA);
-      tft.setTextColor(LIGHT_GRAY, bgColor);
+      String sB = String(nLikely);
+      tft.setTextColor(SOFT_GRAY, bgColor);
+      tft.getTextBounds(sB, 0, 0, &px1, &py1, &pw, &ph);
+      tft.setCursor(168 - pw, 26);
       tft.print(sB);
     }
   }
