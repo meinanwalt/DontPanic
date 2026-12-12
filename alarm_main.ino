@@ -16,6 +16,7 @@
 #include <vector>
 #include <set>
 #include <algorithm>
+#include "fastpair_models.h"  // Google Fast Pair Modell-IDs (generiert)
 
 // Arduino-IDE Preprocessor generiert Funktions-Prototypen am Dateianfang.
 // Wenn ein Prototyp einen Struct-Typ verwendet, der erst später definiert wird,
@@ -9560,8 +9561,46 @@ static String parseServiceData(const NimBLEAdvertisedDevice* adv) {
     }
   }
   
-  // 3. Google Fast Pair (UUID FE2C)
-  // 3. iBeacon (kann auch Service Data haben, aber meist Manufacturer Data)
+  // 3. Google Find My Device Network (UUID FD44) — Android-Tracker
+  // (Chipolo, Pebblebee etc.): Gegenstueck zu Apple FindMy. Erst pruefen,
+  // Tracker-Kategorie schlaegt Modellnamen.
+  static const NimBLEUUID fmdnUUID("FD44");
+  std::string fmdnData = adv->getServiceData(fmdnUUID);
+  if (fmdnData.length() > 0) {
+    return "Android Tracker (FMDN)";
+  }
+
+  // 3b. Google Fast Pair (UUID FE2C): 24-bit Modell-ID -> Klartext
+  // Format A (Kopplungsmodus, laut Spec): 3 Bytes = Modell-ID (big-endian)
+  // Format B: [0]=Version/Flags 0x00, [1]=(Len<<4)|0x7, [2..2+Len]=Modell-ID
+  static const NimBLEUUID fastPairUUID("FE2C");
+  std::string fpData = adv->getServiceData(fastPairUUID);
+  if (fpData.length() >= 3) {
+    uint32_t modelId = 0;
+    bool pairingMode = false;
+    if (fpData.length() == 3) {
+      modelId = ((uint32_t)(uint8_t)fpData[0] << 16) | ((uint32_t)(uint8_t)fpData[1] << 8) | (uint8_t)fpData[2];
+      pairingMode = true;  // Spec: 3 Bytes = discoverable/Kopplungsmodus
+    } else if (((uint8_t)fpData[1] & 0x0F) == 0x07) {
+      uint8_t mlen = ((uint8_t)fpData[1] >> 4) & 0x07;
+      if (mlen == 3 && fpData.length() >= 5) {
+        modelId = ((uint32_t)(uint8_t)fpData[2] << 16) | ((uint32_t)(uint8_t)fpData[3] << 8) | (uint8_t)fpData[4];
+      }
+    }
+    if (modelId != 0) {
+      const char* fpName = lookupFastPairModel(modelId);
+      if (fpName != nullptr) {
+        String fpLabel = String("Fast Pair: ") + fpName;
+        if (pairingMode) fpLabel += " (Kopplung)";
+        return fpLabel;
+      }
+      // Unbekannte Modell-ID: nur im Kopplungsmodus melden — sonst wuerde
+      // ein generisches Label echte GAP-Namen ueberschreiben.
+      if (pairingMode) return "Google Fast Pair (Kopplung)";
+    }
+  }
+
+  // 3c. iBeacon (kann auch Service Data haben, aber meist Manufacturer Data)
   // iBeacon wird hauptsächlich über Manufacturer Data erkannt, aber prüfen wir trotzdem
   
   // 4. Generische Service Data - versuche UUID zu identifizieren
@@ -10207,7 +10246,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
             switch(act) {
               case 0x03: return "iPhone (ruhig)";
               case 0x05: return "iPhone (Audio)";
-              case 0x07: return "iPhone (aktiv)";
+              case 0x07: return "iPhone (entsperrt)";  // Peters Beobachtung: zeigt entsperrtes Handy in Benutzung
               case 0x0A: return "Apple Watch getragen";  // Aktivitaet: Uhr am Handgelenk
               case 0x0B: return "iPhone (frisch genutzt)";
               case 0x0D: return "iPhone (aktiv)";  // 'faehrt' war zu viel behauptet: nur 'in Bewegung/nicht ruhend' (Peters Call)
@@ -13110,31 +13149,7 @@ void updateDisplay(){
     }
     // Version einblenden (klein, horizontal zentriert im unteren Drittel, nur 5 Sekunden)
     // Globale Variablen für Version-Ausblendung am Ende von updateDisplay
-    extern uint32_t gVersionShownAt;
-    extern bool gVersionVisible;
-    
-    // Version NUR beim Start anzeigen (nicht bei Mode-Wechsel wie Alarm -> DontPanic)
-    static bool versionShownAtBoot = false;
-    if (!versionShownAtBoot) {
-      gVersionShownAt = millis();
-      gVersionVisible = true;
-      versionShownAtBoot = true;
-    }
-    
-    // Version NUR zeichnen wenn innerhalb der 5 Sekunden
-    if (gVersionVisible && (int32_t)(millis() - gVersionShownAt) < 5000) {
-      tft.setTextSize(1);
-      tft.setTextColor(defaultTextColor, bgColor);
-      {
-        int16_t vx1, vy1;
-        uint16_t vw, vh;
-        tft.getTextBounds(FIRMWARE_VERSION, 0, 0, &vx1, &vy1, &vw, &vh);
-        // Unteres Drittel: y = 250 (von 320), horizontal zentriert
-        tft.setCursor((170 - vw) / 2, 250);
-        tft.print(FIRMWARE_VERSION);
-      }
-    }
-    // Version-Ausblendung wird am Ende von updateDisplay erledigt
+    // (Version-Anzeige ist jetzt permanent am Ende von updateDisplay)
     lastModeStr = modeStr;
   }
 
@@ -13401,7 +13416,8 @@ void updateDisplay(){
         } else if (displayName.startsWith("AirTag") || deviceName == "AirTag") {
           // AirTags sollen türkis sein (auch bei Gruppierung "AirTag xN")
           deviceTextColor = TURQUOISE;
-        } else if (displayName.startsWith("Samsung SmartTag") || deviceName.startsWith("Samsung SmartTag")) {
+        } else if (displayName.startsWith("Samsung SmartTag") || deviceName.startsWith("Samsung SmartTag") ||
+                   displayName.startsWith("Android Tracker") || deviceName.startsWith("Android Tracker")) {
           // SmartTag+ wie AirTag in türkis
           deviceTextColor = TURQUOISE;
         } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
@@ -13500,7 +13516,8 @@ void updateDisplay(){
           } else if (displayName.startsWith("AirTag") || deviceName == "AirTag") {
             // AirTags sollen türkis sein (auch bei Gruppierung "AirTag xN")
             deviceTextColor = TURQUOISE;
-          } else if (displayName.startsWith("Samsung SmartTag") || deviceName.startsWith("Samsung SmartTag")) {
+          } else if (displayName.startsWith("Samsung SmartTag") || deviceName.startsWith("Samsung SmartTag") ||
+                   displayName.startsWith("Android Tracker") || deviceName.startsWith("Android Tracker")) {
             // SmartTag+ wie AirTag in türkis
             deviceTextColor = TURQUOISE;
           } else if (displayName.startsWith("DJI ") || deviceName.startsWith("DJI ")) {
@@ -13552,17 +13569,14 @@ void updateDisplay(){
     static bool versionWasVisible = false;
     // Prüfen ob Version gerade sichtbar ist (aus dem Mode-Block)
     // Wir verwenden einen eigenen Timer hier
-    static uint32_t versionHideAt = 0;
-    static bool versionHidePending = false;
-    
-    // Wenn Version gerade gezeichnet wurde (versionVisible aus dem Mode-Block)
-    // Hier vereinfacht: alle 500ms prüfen ob 5 Sekunden seit letztem Mode-Wechsel
-    extern uint32_t gVersionShownAt;  // wird im Mode-Block gesetzt
-    extern bool gVersionVisible;
-    
-    if (gVersionVisible && (int32_t)(millis() - gVersionShownAt) >= 5000) {
-      tft.fillRect(0, 245, 170, 15, bgColor);
-      gVersionVisible = false;
+    // Version PERMANENT auf den Scan-Bildschirmen (Peters Wunsch: kein
+    // 5-Sekunden-Verschwinden mehr). Unten im reservierten Streifen y=305,
+    // unter der Liste (endet bei 295). Alarm-Bildschirme bleiben frei.
+    if (!gAlarmActive) {
+      tft.setTextSize(1);
+      tft.setTextColor(TEXT_GRAY, bgColor);
+      tft.setCursor(5, 305);
+      tft.print(FIRMWARE_VERSION);
     }
   }
 }
