@@ -13325,14 +13325,36 @@ void updateDisplay(){
   }
   
   // Zeige Geräte-Liste (ohne RSSI, kompakt ohne Leerzeilen)
-  
+
+  // DYNAMISCHE ZEILENHOEHE (Peters Wunsch): wenn die Liste sonst unten
+  // abgeschnitten wuerde (z.B. 4-zeiliger Alarmkopf + viele Geräte),
+  // passt sich die Zeilenhoehe an: 11 -> 10 -> 9px, bis alles reinpasst.
+  // 9px ist der Boden (Size-1-Glyphen sind 8px hoch). Bei Hoehe-Wechsel
+  // Full-Redraw erzwingen, weil die gespeicherten Zeilenpositionen stimmen
+  // wuerden (sonst Flackern/Fehlstellen).
+  {
+    int avail = 295 - startY;
+    lineHeight = 11;
+    if (deviceCount > 0 && deviceCount * lineHeight > avail) {
+      lineHeight = avail / deviceCount;
+      if (lineHeight < 9) lineHeight = 9;
+    }
+    static int lastLineHeight = -1;
+    if (lineHeight != lastLineHeight) {
+      needsFullRedraw = true;
+      lastLineHeight = lineHeight;
+    }
+    maxRows = avail / lineHeight;
+    if (maxRows < 1) maxRows = 1;
+    if (maxRows > 27) maxRows = 27;
+  }
+
   // Optimiertes Update: Nur geänderte Zeilen neu zeichnen (reduziert Flackern)
   if (needsFullRedraw) {
-    // Bei Full-Redraw: Ganzen Bereich löschen - korrigiert für 27 Geräte
+    // Bei Full-Redraw: Ganzen Bereich löschen (volle Hoehe — wichtig bei
+    // dynamischer Zeilenhoehe, sonst bleiben Reste der aelteren Zeilen)
     if (lastDeviceCount > 0 || deviceCount > 0) {
-      int maxCount = (deviceCount > lastDeviceCount) ? deviceCount : lastDeviceCount;
-      int maxHeight = maxCount * lineHeight + 10;  // Padding
-      tft.fillRect(0, startY - 5, 170, maxHeight, bgColor);
+      tft.fillRect(0, startY - 5, 170, 295 - startY + 15, bgColor);
     }
   }
   
