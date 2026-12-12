@@ -33,6 +33,23 @@ Drei Zustände, eine Farbe, null Ablenkung:
 
 ---
 
+## 🔊 Piezo-Piepser (optional)
+
+> Aus der Schublade: ein Piezo gibt akustische Rückmeldung — kurze Töne, nie Dauerton.
+
+**Verdrahtung:** Piezo `+` → **GPIO 25**, Piezo `−` → **GND**. (GPIO 25 ist frei und sicher, kein Strapping-Pin.)
+
+**Verhalten:**
+- 🔴 **Rot-Alarm** (Stingray/Hytera/APX/…): **3 kurze Piepser** (880 Hz, 90 ms)
+- 🟠 **Orangener Alarm** (DJI/Radar/normal): **1 Piepser**
+- Danach **Stille** — kein Dauerton, keine endlosen Serien
+
+**Design-Regel (Jogging):** Das Gerät muss beim Laufen im Dunkeln funktionieren und nicht nerven. Deshalb piept es nur beim *Start* eines neuen Alarms — genau wie der rote Screen, nur für die Ohren.
+
+Passive Piezos werden über `tone()` angesteuert (hörbarer Ton), aktive Brummer ignorieren die Frequenz und brummen trotzdem — beides funktioniert. Die Ansteuerung ist nicht blockierend (`piezoUpdate()` im `loop()`), der Scan läuft also ungestört weiter.
+
+---
+
 ## ⚠️ Bekannte Limits
 
 **Classic Bluetooth (BR/EDR) wird NICHT erkannt.**
