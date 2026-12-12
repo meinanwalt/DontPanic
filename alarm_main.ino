@@ -13194,7 +13194,7 @@ void updateDisplay(){
         if (gMode == MODE_LEARN) {
           // Peters Satz: der Bildschirm FUELLT sich mit einem Gedanken,
           // ein Wort pro Zeile, TextSize 3 wie 'Don't/Panic'.
-          const char* words[8] = {"Dont", "panic,", "we", "are", "aware", "of", "your", "field"};
+          const char* words[8] = {"Don't", "Panic,", "we", "are", "aware", "of", "your", "field"};
           for (int wi = 0; wi < 8; wi++) {
             tft.setTextSize(3);
             tft.setCursor(5, 5 + wi * 28);
