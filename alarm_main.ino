@@ -128,18 +128,30 @@ static void piezoStart(int count) {
 //             FindMy, Fast Pair, Handoff).
 // Orte (WLAN, Soundbar, AirPlay-Ziel) und unbekannte MACs zaehlen NICHT.
 static bool isPersonCertainLabel(const String& s) {
+  // Aktivitaet die einen Koerper BEWEIST: getragen, in Benutzung,
+  // Telefonat, Audio — plus Handoff (arbeitet gerade zwischen Geraeten)
+  // und Kopplung (jemand koppelt gerade = hat eben gedrueckt).
   return s.indexOf("getragen") >= 0 || s.indexOf("entsperrt") >= 0 ||
-         s.indexOf("Telefonat") >= 0 || s.indexOf("(Audio)") >= 0;
+         s.indexOf("Telefonat") >= 0 || s.indexOf("(Audio)") >= 0 ||
+         s.indexOf("Handoff") >= 0 || s.indexOf("Kopplung") >= 0;
 }
 static bool isPersonLikelyLabel(const String& s) {
   if (isPersonCertainLabel(s)) return false;
-  return s.indexOf("iPhone") >= 0 || s.indexOf("AirPods") >= 0 ||
-         s.indexOf("Fake") >= 0 || s.indexOf("Beats") >= 0 ||
-         s.indexOf("Watch") >= 0 || s.indexOf("FindMy") >= 0 ||
-         s.indexOf("SmartTag") >= 0 || s.indexOf("AirTag") >= 0 ||
-         s.indexOf("Handoff") >= 0 || s.indexOf("Fast Pair") >= 0 ||
+  // Personengefuehrte Geraete ohne Koerper-Beweis: Handys (Apple + Android),
+  // Kopfhhoerer, Tracker.
+  return s.indexOf("iPhone") >= 0 || s.indexOf("Pixel") >= 0 ||
+         s.indexOf("Galaxy") >= 0 || s.indexOf("OnePlus") >= 0 ||
+         s.indexOf("Redmi") >= 0 || s.indexOf("Xiaomi") >= 0 ||
+         s.indexOf("Huawei") >= 0 || s.indexOf("Phone") >= 0 ||
+         s.indexOf("AirPods") >= 0 || s.indexOf("Fake") >= 0 ||
+         s.indexOf("Beats") >= 0 || s.indexOf("Watch") >= 0 ||
+         s.indexOf("FindMy") >= 0 || s.indexOf("SmartTag") >= 0 ||
+         s.indexOf("AirTag") >= 0 || s.indexOf("Fast Pair") >= 0 ||
          s.indexOf("Tracker") >= 0 || s.indexOf("Jabra") >= 0 ||
-         s.indexOf("Buds") >= 0 || s.indexOf("Elite") >= 0;
+         s.indexOf("Buds") >= 0 || s.indexOf("Elite") >= 0 ||
+         s.indexOf("LinkBuds") >= 0 || s.indexOf("Soundcore") >= 0 ||
+         s.indexOf("Liberty") >= 0 || s.indexOf("WF-") >= 0 ||
+         s.indexOf("WH-") >= 0 || s.indexOf("LE_") >= 0;
 }
 
 static void piezoUpdate() {
@@ -13652,8 +13664,9 @@ void updateDisplay(){
     int nCertain = 0, nLikely = 0;
     for (int i = 0; i < deviceCount; i++) {
       String nm = translateMacAddressIfNeeded(devices[i].name);
-      if (isPersonCertainLabel(nm)) nCertain++;
-      else if (isPersonLikelyLabel(nm)) nLikely++;
+      int n = (devices[i].count > 1) ? devices[i].count : 1;  // Geraete zaehlen, nicht Zeilen
+      if (isPersonCertainLabel(nm)) nCertain += n;
+      else if (isPersonLikelyLabel(nm)) nLikely += n;
     }
     static int lastCertain = -1, lastLikely = -1;
     if (nCertain != lastCertain || nLikely != lastLikely || needsFullRedraw) {

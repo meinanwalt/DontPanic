@@ -52,6 +52,16 @@ Passive Piezos werden über `tone()` angesteuert (hörbarer Ton), aktive Brummer
 
 ---
 
+## 🛸 Design-DNA: LCARS meets the Guide
+
+> *"Don't Panic"* — laut Douglas Adams die zwei beruhigendsten Wörter der Galaxis, gedruckt auf dem Cover des *Per Anhalter durch die Galaxis*. Dieses Gerät ist der Guide: schwarzes Cover, beruhigende Worte, und darin Einträge über die Wesen die um einen herum leben.
+
+Das Farbsystem ist aus Logik entstanden — **lila** = die ganze Apfelwelt, **orange** = die Stimme des Geräts, **türkis** = Tracker, **grün** = beruhigend, **rot** = belegte Behördentechnik — und dabei versehentlich zum **LCARS-Konsolenlook** aus *Star Trek: The Next Generation* geraten (Michael Okudas Lavendel-Blöcke auf Schwarz).
+
+Dazu **intuitive brain power**: das Gerät denkt (Geräte-Typen, Person-Indizien, Alarmregeln, automatische Stummschaltung), aber die Oberfläche fragt dich nie zum Denken auf. Ein Blick genügt. Kein Menü, keine App, kein Handbuch — der Bildschirm selbst ist die Anleitung.
+
+---
+
 ## ⚠️ Bekannte Limits
 
 **Classic Bluetooth (BR/EDR) wird NICHT erkannt.**
