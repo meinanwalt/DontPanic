@@ -13658,16 +13658,27 @@ void updateDisplay(){
     static bool versionWasVisible = false;
     // Prüfen ob Version gerade sichtbar ist (aus dem Mode-Block)
     // Wir verwenden einen eigenen Timer hier
-    // Version PERMANENT — aber NUR auf dem Such-Bildschirm (Searchin),
-    // Peters Korrektur: DontPanic und Alarm bleiben frei. Unten im
-    // reservierten Streifen y=305, unter der Liste (endet bei 295).
+    // Start-Screen-Info (Peters Wunsch): Mini-Anleitung was das Geraet
+    // IST, plus Version — NUR auf 'Searchin'. Untere Zeilen unter der
+    // Liste (endet bei 295). DontPanic und Alarm bleiben frei.
     if (gMode == MODE_LEARN && !gAlarmActive) {
       tft.setTextSize(1);
+      tft.fillRect(0, 295, 170, 25, bgColor);
       tft.setTextColor(TEXT_GRAY, bgColor);
+      tft.setCursor(5, 297);
+      tft.print("Situation awareness device");
       tft.setCursor(5, 305);
+      tft.print("Dont panic, otherwise");
+      tft.setCursor(5, 313);
+      tft.print("we call you");
+      tft.setTextColor(LIGHT_GRAY, bgColor);
+      int16_t vx1, vy1;
+      uint16_t vw, vh;
+      tft.getTextBounds(FIRMWARE_VERSION, 0, 0, &vx1, &vy1, &vw, &vh);
+      tft.setCursor(165 - vw, 313);  // Version rechts auf der 3. Zeile
       tft.print(FIRMWARE_VERSION);
     } else {
-      tft.fillRect(0, 300, 170, 16, bgColor);  // Reste entfernen
+      tft.fillRect(0, 295, 170, 25, bgColor);  // Reste entfernen
     }
   }
 }
