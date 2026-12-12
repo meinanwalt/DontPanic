@@ -30,6 +30,27 @@ struct DeviceEntry;
 #define FIRMWARE_DATE "2026-12-12"
 #define FIRMWARE_AUTHOR "Pille & Peter"
 
+// Reset-Grund merken (aus Sniffy v0.4 uebernommen): nach einem Selbst-Reset
+// draussen zeigt die Searchin-Fusszeile den Grund an (WDT/PANIC/BROWNOUT/...).
+static const char* resetReasonName() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON: return "POWERON";
+    case ESP_RST_EXT:     return "EXT";
+    case ESP_RST_SW:      return "SW";
+    case ESP_RST_PANIC:   return "PANIC";
+    case ESP_RST_INT_WDT: return "INT_WDT";
+    case ESP_RST_TASK_WDT:return "TASK_WDT";
+    case ESP_RST_WDT:     return "WDT";
+    case ESP_RST_DEEPSLEEP: return "DEEPSLEEP";
+    case ESP_RST_BROWNOUT:return "BROWNOUT";
+    case ESP_RST_SDIO:    return "SDIO";
+    default: return "?";
+  }
+}
+static bool resetWasUnclean() {
+  return esp_reset_reason() != ESP_RST_POWERON;
+}
+
 // Version-Anzeige Timer (globale Variablen)
 uint32_t gVersionShownAt = 0;
 bool gVersionVisible = false;
@@ -707,6 +728,7 @@ static String normLabelKey(const String& s){
 // Dauerpraesente still (kein Daueralarm).
 static const uint32_t WHITELIST_TTL_MS = 20UL * 60UL * 1000UL;
 static bool inWhitelist(const String& mac){
+  if (gTempWhitelist.size() > 512) gTempWhitelist.clear();  // Speicherbremse
   auto it = gTempWhitelist.find(mac);
   if (it == gTempWhitelist.end()) return false;
   if ((uint32_t)(millis() - it->second) > WHITELIST_TTL_MS) {
@@ -13770,12 +13792,17 @@ void updateDisplay(){
       tft.fillRect(0, 295, 170, 25, bgColor);
       // (Peters Wunsch: keine 'Situation awareness device'-Zeile —
       //  der Satz oben erklaert das Geraet bereits.)
-      tft.setTextColor(LIGHT_GRAY, bgColor);
+      // Nur bei unsauberem Reset den Grund mitzeigen (Peters Design-Regel:
+      // sauberer Start = saubere Zeile; WDT/PANIC/BROWNOUT = orange).
+      String vtxt = FIRMWARE_VERSION;
+      bool unclean = resetWasUnclean();
+      if (unclean) vtxt += String("  ") + resetReasonName();
+      tft.setTextColor(unclean ? DARK_ORANGE : LIGHT_GRAY, bgColor);
       int16_t vx1, vy1;
       uint16_t vw, vh;
-      tft.getTextBounds(FIRMWARE_VERSION, 0, 0, &vx1, &vy1, &vw, &vh);
+      tft.getTextBounds(vtxt, 0, 0, &vx1, &vy1, &vw, &vh);
       tft.setCursor(165 - vw, 305);  // Version rechts unten, allein
-      tft.print(FIRMWARE_VERSION);
+      tft.print(vtxt);
     } else {
       tft.fillRect(0, 295, 170, 25, bgColor);  // Reste entfernen
     }
@@ -13915,6 +13942,7 @@ void setup() {
   gBootIgnoreUntilMs = millis() + BOOT_IGNORE_AFTER_START_MS;
   
   addLogLine("=== HikeDetect " FIRMWARE_VERSION " ===");
+  addLogLine(String("RESET-GRUND: ") + resetReasonName());
   addLogLine("Build: " FIRMWARE_DATE " by " FIRMWARE_AUTHOR);
   addLogLine("Boot-Zeit: " + String(millis()) + "ms");
 
