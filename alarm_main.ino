@@ -13192,12 +13192,10 @@ void updateDisplay(){
       tft.setTextColor(modeTextColor, bgColor);  // Verwende spezielle Farbe für Mode-Text
       if (modeTwoLinesLeft) {
         if (gMode == MODE_LEARN) {
-          // Peters Start-Screen: die Phrase in denselben grossen Lettern
-          // wie 'Don't/Panic' — ein Wort pro Zeile, TextSize 3.
-          // 'EMF' ist Peters Kuerzel fuer das was wir tun: das
-          // elektromagnetische Feld der Mitmenschen lesen.
-          const char* words[6] = {"Dont", "panic,", "we", "scan", "your", "EMF"};
-          for (int wi = 0; wi < 6; wi++) {
+          // Peters Satz: der Bildschirm FUELLT sich mit einem Gedanken,
+          // ein Wort pro Zeile, TextSize 3 wie 'Don't/Panic'.
+          const char* words[8] = {"Dont", "panic,", "we", "are", "aware", "of", "your", "field"};
+          for (int wi = 0; wi < 8; wi++) {
             tft.setTextSize(3);
             tft.setCursor(5, 5 + wi * 28);
             tft.print(words[wi]);
@@ -13365,7 +13363,7 @@ void updateDisplay(){
   if (gAlarmActive) {
     startY = alarmHeaderBottom + lineHeight;  // 1 Zeile schwarz unter dem Orange-Block
   } else {
-    int headBottom = (gMode == MODE_LEARN) ? (5 + 5 * 28 + 24)   // 6-zeilige Phrase: 'EMF' endet bei 169
+    int headBottom = (gMode == MODE_LEARN) ? (5 + 7 * 28 + 24)   // 8-zeiliger Satz: 'field' endet bei 225
                        : (modeTwoLinesLeft ? (33 + 24) : (5 + 24));  // Mode-Text Ende (Size 3 = 24px Hoehe)
     startY = headBottom + lineHeight;
   }
@@ -13681,14 +13679,13 @@ void updateDisplay(){
     if (gMode == MODE_LEARN && !gAlarmActive) {
       tft.setTextSize(1);
       tft.fillRect(0, 295, 170, 25, bgColor);
-      tft.setTextColor(TEXT_GRAY, bgColor);
-      tft.setCursor(5, 301);  // Was-bin-ich-Zeile (gross spricht die Phrase)
-      tft.print("Situation awareness device");
+      // (Peters Wunsch: keine 'Situation awareness device'-Zeile —
+      //  der Satz oben erklaert das Geraet bereits.)
       tft.setTextColor(LIGHT_GRAY, bgColor);
       int16_t vx1, vy1;
       uint16_t vw, vh;
       tft.getTextBounds(FIRMWARE_VERSION, 0, 0, &vx1, &vy1, &vw, &vh);
-      tft.setCursor(165 - vw, 311);  // Version rechts, eigene Zeile
+      tft.setCursor(165 - vw, 305);  // Version rechts unten, allein
       tft.print(FIRMWARE_VERSION);
     } else {
       tft.fillRect(0, 295, 170, 25, bgColor);  // Reste entfernen
