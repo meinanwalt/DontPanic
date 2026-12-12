@@ -689,8 +689,8 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
 }
 
 // ================== Whitelist / Mute ================
-static std::set<String> gTempWhitelist;  // MAC-Whitelist
-static std::set<String> gLabelWhitelist; // Label-Whitelist
+static std::map<String, uint32_t> gTempWhitelist;  // MAC -> letzte Sichtung (ms)
+static std::set<String> gLabelWhitelist; // Label-Whitelist (nur LEARN/Diagnose)
 static std::map<String, uint32_t> gAlarmMuteUntil;
 static std::map<String, uint8_t> gConsecStrongHits;  // Per-Label consecutive hits
 static std::map<String, int> gRssiEma;  // EMA der RSSI-Werte
@@ -701,8 +701,20 @@ static String normLabelKey(const String& s){
   return r;
 }
 
+// Whitelist = 'gemeldet und noch da'. Eintraege verfallen nach
+// WHITELIST_TTL_MS ohne Sichtung — wiederkommen = neue Person = neuer Alarm
+// (Peters Camp-Regel). Jede Sichtung erneuert das Datum, also bleiben
+// Dauerpraesente still (kein Daueralarm).
+static const uint32_t WHITELIST_TTL_MS = 20UL * 60UL * 1000UL;
 static bool inWhitelist(const String& mac){
-  return gTempWhitelist.find(mac)!=gTempWhitelist.end();
+  auto it = gTempWhitelist.find(mac);
+  if (it == gTempWhitelist.end()) return false;
+  if ((uint32_t)(millis() - it->second) > WHITELIST_TTL_MS) {
+    gTempWhitelist.erase(it);  // vergessen — Rueckkehr = neuer Alarm
+    return false;
+  }
+  it->second = millis();  // Kontakt erneuert das Datum
+  return true;
 }
 static bool inLabelWhitelist(const String& label){
   return gLabelWhitelist.find(normLabelKey(label))!=gLabelWhitelist.end();
@@ -11931,7 +11943,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
   // Während LEARN-Modus: Automatisch alle gefundenen Geräte zur Whitelist hinzufügen
   if (gMode == MODE_LEARN) {
     if (!inWhitelist(mac)) {
-      gTempWhitelist.insert(mac);
+      gTempWhitelist[mac] = millis();
       addLogLine("LEARN: Whitelist MAC " + mac + " (MAC-Whitelist: " + String(gTempWhitelist.size()) + " Einträge)");
     }
     if (!inLabelWhitelist(label)) {
@@ -11991,7 +12003,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
       
       // Automatisch zur Whitelist hinzufügen nach Alarm
       if (!inWhitelist(mac)) {
-        gTempWhitelist.insert(mac);
+        gTempWhitelist[mac] = millis();
         addLogLine("ALARM: MAC " + mac + " zur Whitelist hinzugefügt (MAC-Whitelist: " + String(gTempWhitelist.size()) + " Einträge)");
       }
       if (!inLabelWhitelist(label)) {
@@ -14152,7 +14164,7 @@ void loop() {
             if(key.indexOf("BLE:") == 0){
               String mac = key.substring(4);  // Nach "BLE:" kommt die MAC
               if(!inWhitelist(mac)){
-                gTempWhitelist.insert(mac);
+                gTempWhitelist[mac] = millis();
                 learnedMacCount++;
               }
             }
