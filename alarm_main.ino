@@ -14184,6 +14184,15 @@ void setup() {
   gScan->setDuplicateFilter(!BLE_WANT_DUPES);
   gBleSnapMutex = xSemaphoreCreateMutex();
   gScan->setScanCallbacks(&gBleSnapCb, true);  // true = auch Updates/Duplikate
+  // PANIC-Fix: NimBLEs interne Geraeteliste war UNBEGRENZT (0xFF) — jedes
+  // neue Geraet blieb als ~100B-Objekt FUER IMMER im Heap. Stunden am
+  // Bahnhof = Hunderte Objekte = Heap-Tod = bad_alloc an zufaelliger Stelle.
+  // 0 = Callback-Modus: Loeschen NACH dem Callback. Wir nutzen ausschliesslich
+  // unsere eigenen Snapshots (getResults() nie), also geht uns nichts verloren.
+  gScan->setMaxResults(0);
+  gBleSnapshot.reserve(64);  // Push_back soll NIE reallocen
+  Serial.printf("[SNAP] sizeof(NimBLEAdvertisedDevice)=%u cap=%u\n",
+    (unsigned)sizeof(NimBLEAdvertisedDevice), (unsigned)gBleSnapshot.capacity());
   gScan->start(0, false);  // 0 = unbegrenzt, false = nicht fortsetzen
   delay(200);  // Kurz warten damit BLE startet
   gBleLastActivityMs = millis();  // Initialisiere Aktivitäts-Tracking
@@ -14406,6 +14415,7 @@ void loop() {
       // Kapazitaet hin und her statt kaputtgeschmissen zu werden — vorher
       // musste gBleSnapshot nach jedem Takt von Null wachsen (Realloc-THROW).
       static std::vector<NimBLEAdvertisedDevice> localSnap;
+      if (localSnap.capacity() == 0) localSnap.reserve(64);  // nie reallocen
       localSnap.clear();  // Kapazitaet bleibt erhalten
       if (gBleSnapMutex &&
           xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
