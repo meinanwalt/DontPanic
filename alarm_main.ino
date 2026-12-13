@@ -11161,6 +11161,9 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   if (gapName.indexOf("LG_Speaker") >= 0) {
     return "LG Soundbar";
   }
+  if (gapName.indexOf("LE_BWHP") >= 0) {
+    return "B&W Headphones";  // Bowers & Wilkins Kopfhoerer (Peters Name 14.12.26)
+  }
   // ─── ENDE SPEZIAL-GERÄTE ───
   
   // ─── JABRA SPEZIAL-ERKENNUNG ───
