@@ -86,6 +86,64 @@ bool gRadarEnabled = false; // Default: Radar beim Start deaktiviert
 static const uint32_t BOOT_IGNORE_AFTER_START_MS = 8000;
 static uint32_t gBootIgnoreUntilMs = 0;
 
+// Capture-Modus (Peters Feld-Idee): Long-Press snifft 2 Min ALLE Beacons
+// (BLE/WiFi/DJI) mit Zeitstempel — Bodenwahrheit wenn Beamte vorbeikommen.
+// Long-Press ersetzt voruebergehend den Radar-Toggle.
+static const uint16_t  CAP_MAX      = 600;
+static const uint32_t  CAPTURE_MS   = 120000UL;  // 2 Minuten
+static uint32_t        gCaptureUntilMs = 0;
+static String          gCaptureBuf[CAP_MAX];
+static uint16_t        gCaptureCount = 0;
+static uint16_t        gCaptureDropped = 0;
+
+static void piezoStart(int count);  // Forward-Declaration (Def unten)
+
+static void captureStart() {
+  gCaptureCount = 0;
+  gCaptureDropped = 0;
+  gCaptureUntilMs = millis() + CAPTURE_MS;
+  Serial.println("CAPSTART|" + String(millis()));
+  piezoStart(1);  // 1x piep = Aufzeichnung laeuft
+}
+
+// Long-Press toggled: startet/stoppt die 2-Min-Aufzeichnung
+static void captureToggle() {
+  if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
+    gCaptureUntilMs = millis();  // fruehzeitig beenden
+  } else {
+    captureStart();
+  }
+}
+
+// Ende der Aufzeichnung: CAPEND + 2x piep
+static void handleCapture() {
+  static bool wasActive = false;
+  bool active = ((int32_t)(millis() - gCaptureUntilMs) < 0);
+  if (wasActive && !active) {
+    Serial.println("CAPEND|" + String(millis()) + "|n=" + String(gCaptureCount) + "|drop=" + String(gCaptureDropped));
+    piezoStart(2);  // 2x piep = Aufzeichnung beendet
+  }
+  wasActive = active;
+}
+
+// USB-Kommando 'dump': gibt den Capture-Puffer aus (non-blocking)
+static void handleCaptureDump() {
+  static String line;
+  while (Serial.available() > 0) {
+    char c = (char)Serial.read();
+    if (c == '\n' || c == '\r') {
+      if (line == "dump") {
+        Serial.println("CAPDUMP|n=" + String(gCaptureCount) + "|drop=" + String(gCaptureDropped));
+        for (uint16_t i = 0; i < gCaptureCount; i++) Serial.println("CAPD|" + gCaptureBuf[i]);
+        Serial.println("CAPDUMPEND");
+      }
+      line = "";
+    } else if (line.length() < 16) {
+      line += c;
+    }
+  }
+}
+
 // ================== Battery Anzeige =================
 // Akkuanzeige entfernt: Das DIYMORE-Board liefert ohne Zusatzhardware keinen zuverlässig auslesbaren Akkustand.
 
@@ -341,6 +399,13 @@ static String readDeviceInformationService(const String& macAddress);
 static bool isCriticalLabel(const String& s);
 
 static void upsertDevice(const String& key,const String& name,const String& kind,int rssi,bool alarmRelevant){
+  // Capture-Modus: jedes gesehene Geraet mit Zeitstempel festhalten
+  if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
+    String line = String(millis()) + "|" + kind + "|" + key + "|" + String(rssi) + "|" + name;
+    if (gCaptureCount < CAP_MAX) gCaptureBuf[gCaptureCount++] = line;
+    else gCaptureDropped++;
+    Serial.println("CAP|" + line);
+  }
   // Memory-Schutz: Begrenze gActiveDevices auf max 200 Einträge
   // Wenn zu viele Geräte, entferne die ältesten
   if (gActiveDevices.size() >= 200) {
@@ -13309,7 +13374,14 @@ void updateDisplay(){
           // Peters blendende Idee: der Radar-Status IST der Modustext.
           // Radar an = 'Radar active' in ROT statt 'Don't Panic' (orange)
           // — spart den Status-Knopf oben rechts.
-          if (gRadarEnabled) {
+          if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
+            // Capture laeuft: 'Sniffer active' in Rot (Peters Wunsch statt 'Radar active')
+            tft.setTextColor(ST77XX_RED, bgColor);
+            tft.setCursor(5, 5);
+            tft.print("Sniffer");
+            tft.setCursor(5, 33);
+            tft.print("active");
+          } else if (gRadarEnabled) {
             tft.setTextColor(ST77XX_RED, bgColor);
             tft.setCursor(5, 5);
             tft.print("Radar");
@@ -13797,6 +13869,15 @@ void updateDisplay(){
       String vtxt = FIRMWARE_VERSION;
       bool unclean = resetWasUnclean();
       if (unclean) vtxt += String("  ") + resetReasonName();
+      // REC-Countdown links waehrend Capture (Peters Feld-Idee)
+      if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
+        uint32_t left = (gCaptureUntilMs - millis()) / 1000;
+        String rec = String("REC ") + String(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + String(left % 60);
+        tft.setTextSize(1);
+        tft.setTextColor(DARK_ORANGE, bgColor);
+        tft.setCursor(2, 305);
+        tft.print(rec);
+      }
       tft.setTextColor(unclean ? DARK_ORANGE : LIGHT_GRAY, bgColor);
       int16_t vx1, vy1;
       uint16_t vw, vh;
@@ -13902,20 +13983,8 @@ static void handleRadarToggleButton() {
 
   if (!raw && !longPressFired && pressedSince > 0 && (uint32_t)(now - pressedSince) >= RADAR_LONGPRESS_MS) {
     longPressFired = true;
-    gRadarEnabled = !gRadarEnabled;
-    piezoStart(gRadarEnabled ? 2 : 1);  // Knopf-Spass: 2x piep = Radar an, 1x = aus
+    captureToggle();  // Long-Press = 2-Min Sniff-Capture (Peters Feld-Idee, ersetzt voruebergehend Radar)
 
-    // Reset Radar-State, damit beim Re-Enable nicht sofort ein "alter" Zustand Alarm triggert
-    gLd1020ConsecHits = 0;
-    gLd1020MovementStartMs = 0;
-    gLd1020FirstHitMs = 0;
-    gLd1020ContinuousStartMs = 0;
-    gLd1020LastStateChangeMs = 0;
-    gLd1020LastState = false;
-    gLd1020LastStateMs = now;
-    gLd1020MuteUntilMs = now + 300;  // kurzer Guard
-
-    addLogLine(String("RADAR: ") + (gRadarEnabled ? "EIN" : "AUS") + " (Long-Press BOOT)");
     // Force Display refresh soon
     updateDisplay();
   }
@@ -14239,8 +14308,10 @@ void loop() {
     lastModeCheck = now;
   }
   
-  // Long-Press Radar toggle (BOOT)
+  // Long-Press Capture-Toggle (BOOT)
   handleRadarToggleButton();
+  handleCapture();       // Capture-Ende erkennen (CAPEND + 2x piep)
+  handleCaptureDump();   // USB dump: gibt Capture-Puffer aus
 
   // LD1020 Sensor immer prüfen (auch in LEARN, dort aber ohne Alarm-Trigger).
   // So sieht man sofort, ob der Pin/Trigger korrekt reagiert.
