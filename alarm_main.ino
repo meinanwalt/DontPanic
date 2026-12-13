@@ -889,7 +889,9 @@ class BleSnapCallbacks : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice* dev) override {
     if (!dev || !gBleSnapMutex) return;
     if (xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-      if (gBleSnapshot.size() < 256) {
+      // Cap 64: 256 liess den Vektor auf ~64KB wachsen — dessen Realloc-
+      // Doubling warf bad_alloc auf dem BLE-Task (PANIC 13.12.26).
+      if (gBleSnapshot.size() < 64) {
         gBleSnapshot.push_back(*dev);  // TIEFE Kopie — eigener Speicher
       }
       xSemaphoreGive(gBleSnapMutex);
@@ -14400,7 +14402,11 @@ void loop() {
       }
       
       // Snapshot abholen — im Callback tief kopiert, KEINE NimBLE-Objekte hier!
-      std::vector<NimBLEAdvertisedDevice> localSnap;
+      // localSnap ist STATISCH (PANIC-Fix 13.12.26): beim Swap wandert die
+      // Kapazitaet hin und her statt kaputtgeschmissen zu werden — vorher
+      // musste gBleSnapshot nach jedem Takt von Null wachsen (Realloc-THROW).
+      static std::vector<NimBLEAdvertisedDevice> localSnap;
+      localSnap.clear();  // Kapazitaet bleibt erhalten
       if (gBleSnapMutex &&
           xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
         localSnap.swap(gBleSnapshot);
