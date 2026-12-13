@@ -14232,6 +14232,18 @@ void checkThermal() {
 
 void loop() {
   piezoUpdate();  // nicht blockierende Piepser (Piezo-Piepser)
+
+  // [HEAP] Heartbeat alle 15s — PANIC-Diagnose 13.12.26: Crash-Site ist
+  // zufaellig wenn der Heap am Rand steht, deshalb Trend mitschreiben.
+  {
+    static uint32_t lastHeapLogMs = 0;
+    if (millis() - lastHeapLogMs >= 15000) {
+      lastHeapLogMs = millis();
+      Serial.printf("[HEAP] free=%u min=%u maxblock=%u dev=%u\n",
+        ESP.getFreeHeap(), ESP.getMinFreeHeap(), ESP.getMaxAllocHeap(),
+        (unsigned)gActiveDevices.size());
+    }
+  }
   uint32_t now = millis();
   
   // FIX: Thermal-Throttle prüfen (vor allem anderen!)
