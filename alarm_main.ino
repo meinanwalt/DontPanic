@@ -26,7 +26,7 @@ struct DeviceEntry;
 #define DEBUG_SERIAL 1 // set 1 to enable serial debug prints (adds a lot of flash usage)
 
 // ================== Versionierung ==================
-#define FIRMWARE_VERSION "v1.5.0"
+#define FIRMWARE_VERSION "v1.6.0"
 #define FIRMWARE_DATE "2026-12-12"
 #define FIRMWARE_AUTHOR "Pille & Peter"
 
@@ -13613,7 +13613,12 @@ void updateDisplay(){
 
   DeviceEntry devices[27];
   int deviceCount = 0;
-  getNearestBleDevices(devices, maxRows, &deviceCount);
+  // VOLLE Liste holen (bis 27) — die HOEHE entscheidet spaeter, wieviele
+  // Zeilen sichtbar sind. FRUEHER wurde hier schon auf 11px-Basis gekappt,
+  // wodurch die Zeilenreduktion (11->10->9) nie ausloesen KONNTE: die
+  // Schalt-Bedingung 'deviceCount*11 > avail' war nach dem Kappen unerreichbar.
+  // (Peters Bug-Report: 3-zeiliger Alarmkopf kappte die Liste 'unnötig'.)
+  getNearestBleDevices(devices, 27, &deviceCount);
   
   // Debug: Logge Geräte-Anzahl je nach Modus (für Vergleich)
   static uint32_t lastModeCountLog = 0;
