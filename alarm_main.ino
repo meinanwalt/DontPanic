@@ -104,6 +104,9 @@ static uint32_t        gCaptureUntilMs = 0;
 static CapRec          gCaptureBuf[CAP_MAX];
 static uint16_t        gCaptureCount = 0;
 static uint16_t        gCaptureDropped = 0;
+// Per-Paket-Debug-Logs: STANDARD AUS (Peters Weg 13.12.26 — der Hot-Path
+// soll still sein). USB-Kommando 'debug' schaltet sie fuer Label-Jagd ein.
+static bool            gDebugLogs = false;
 
 static void piezoStart(int count);  // Forward-Declaration (Def unten)
 
@@ -151,6 +154,9 @@ static void handleCaptureDump() {
       } else if (line == "cap") {
         captureToggle();  // Capture auch per USB-Kommando startbar (Feldtest ohne Knopf)
         Serial.println("CAPTOGGLE|" + String(millis()));
+      } else if (line == "debug") {
+        gDebugLogs = !gDebugLogs;  // Per-Paket-Logs an/aus (Label-Diagnose)
+        Serial.println(String("DEBUG|") + (gDebugLogs ? "on" : "off"));
       }
       line = "";
     } else if (line.length() < 16) {
@@ -475,7 +481,7 @@ static void upsertDevice(const String& key,const String& name,const String& kind
   
   // Debug: Logge MAC-Adressen (nur bei neuen Geräten oder wenn Label MAC-Adresse ist)
   if(isNew || (nameLimited.length() == 17 && nameLimited.indexOf(':') >= 0)) {
-    addLogLine("DEVICE: " + key + " -> Label: '" + nameLimited + "' RSSI: " + String(rssi) + " Alarm: " + String(alarmRelevant));
+      if (gDebugLogs) addLogLine("DEVICE: " + key + " -> Label: '" + nameLimited + "' RSSI: " + String(rssi) + " Alarm: " + String(alarmRelevant));
   }
 }
 static void expireOldDevices(){
@@ -588,7 +594,7 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
       
       // DEBUG: Logge Jabra explizit
       if(it->second.name.indexOf("Jabra") >= 0 || it->second.name.indexOf("jabra") >= 0) {
-        addLogLine("JABRA FOUND in gActiveDevices: Key=" + it->first + " Name=" + it->second.name + 
+        if (gDebugLogs) addLogLine("JABRA FOUND in gActiveDevices: Key=" + it->first + " Name=" + it->second.name +
                    " RSSI=" + String(it->second.rssi) + " Kind=" + it->second.kind + 
                    " AlarmRelevant=" + String(it->second.alarmRelevant));
       }
@@ -10352,7 +10358,7 @@ static bool isAirTag(const NimBLEAdvertisedDevice* adv) {
         (appleType == 0x12) && (appleLenOrSubtype == 0x19 || appleLenOrSubtype == 0x02);
     if(looksLikeAirTagOfflineFinding) {
       if (shouldLogAirTagPerMac(mac)) {
-        addLogLine("AIRTAG GEFUNDEN (OfflineFinding)! MAC=" + mac + " Offset=" + String(i));
+      if (gDebugLogs) addLogLine("AIRTAG GEFUNDEN (OfflineFinding)! MAC=" + mac + " Offset=" + String(i));
       }
       return true;
     }
@@ -10369,7 +10375,7 @@ static bool isAirTag(const NimBLEAdvertisedDevice* adv) {
     uint8_t deviceType = data[i + 5];
     if(deviceType == 0x00) {
       if (shouldLogAirTagPerMac(mac)) {
-        addLogLine("AIRTAG GEFUNDEN (Continuity deviceType=0x00)! MAC=" + mac + " Offset=" + String(i));
+      if (gDebugLogs) addLogLine("AIRTAG GEFUNDEN (Continuity deviceType=0x00)! MAC=" + mac + " Offset=" + String(i));
       }
       return true;
     }
@@ -10506,7 +10512,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
             if(data[j] < 0x10) payloadHex += "0";
             payloadHex += String(data[j], HEX) + " ";
           }
-          addLogLine("APPLE CONTINUITY: Unbekannter Device-Typ 0x" + String(deviceType, HEX) + 
+      if (gDebugLogs) addLogLine("APPLE CONTINUITY: Unbekannter Device-Typ 0x" + String(deviceType, HEX) +
                      " MAC=" + mac + " Payload: " + payloadHex);
           lastUnknownTypeLog = now;
         }
@@ -11277,7 +11283,7 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   // Debug: Logge AirTag-Erkennung
   if(isAirTagDevice) {
     if (shouldLogAirTagPerMac(mac)) {
-      addLogLine("AIRTAG ERKANNT in bestBleLabel: MAC=" + mac);
+      if (gDebugLogs) addLogLine("AIRTAG ERKANNT in bestBleLabel: MAC=" + mac);
     }
   } else if(companyId == 0x004C || ouiManufacturer == "Apple") {
     // Debug: Apple-Gerät, aber kein AirTag
@@ -11303,7 +11309,7 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
       // Priorität: Continuity-Device-Type > AirTag > generisch
       if(appleDeviceType.length() > 0) {
         // Spezifischer Apple-Gerätetyp erkannt (Watch, AirPods, etc.)
-        addLogLine("APPLE CONTINUITY: " + appleDeviceType + " MAC=" + mac);
+      if (gDebugLogs) addLogLine("APPLE CONTINUITY: " + appleDeviceType + " MAC=" + mac);
         return appleDeviceType;
       } else if(isAirTagDevice) {
         // AirTag erkannt
@@ -12056,7 +12062,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
     static uint32_t lastAppleUpsertLog = 0;
     uint32_t now = millis();
     if ((int32_t)(now - lastAppleUpsertLog) >= 10000) {
-      addLogLine("APPLE UPSERT: MAC=" + mac + " Key=" + deviceKey + " Label='" + label + "' RSSI=" + String(rssiE) + 
+      if (gDebugLogs) addLogLine("APPLE UPSERT: MAC=" + mac + " Key=" + deviceKey + " Label='" + label + "' RSSI=" + String(rssiE) +
                  " AlarmRelevant=" + String(alarmRelevant) + " DisplayRSSI=" + String(BLE_DISPLAY_RSSI_DBM));
       lastAppleUpsertLog = now;
     }
