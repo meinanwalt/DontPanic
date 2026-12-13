@@ -13297,7 +13297,10 @@ void updateDisplay(){
   } else if (gAlarmActive) {
     currentModeStr = "";  // Bei Alarm kein Mode-Text
   } else {
-    currentModeStr = gRadarEnabled ? "DontPanic|radar" : "DontPanic";  // MUSS exakt zu modeStr unten passen (sonst Flackern!)
+    // Capture-Zustand MITfalten (Bug 13.12.26: Sniffer-Start blieb unsichtbar,
+    // bis ein Alarm zufaellig neu zeichnete). MUSS exakt zu modeStr unten passen!
+    if ((int32_t)(millis() - gCaptureUntilMs) < 0) currentModeStr = "DontPanic|sniff";
+    else currentModeStr = gRadarEnabled ? "DontPanic|radar" : "DontPanic";
   }
   
   // Full redraw wenn sich Hintergrundfarbe, Alarm-Status, Modus ODER Modus-String ändert
@@ -13372,7 +13375,8 @@ void updateDisplay(){
     modeStr = "Searching+field";  // zwei Zeilen wie "Don't/Panic"
     modeTwoLinesLeft = true;
   } else if (!gAlarmActive) {
-    modeStr = gRadarEnabled ? "DontPanic|radar" : "DontPanic";  // ARMED ohne Alarm; Radar-Wechsel erzwingt Redraw
+    if ((int32_t)(millis() - gCaptureUntilMs) < 0) modeStr = "DontPanic|sniff";  // Capture an = roter 'Sniffer active'-Text
+    else modeStr = gRadarEnabled ? "DontPanic|radar" : "DontPanic";  // ARMED ohne Alarm; Radar-Wechsel erzwingt Redraw
     modeTextColor = DARK_ORANGE;  // DontPanic in Alarm-Hintergrundfarbe (Orange)
     modeTwoLinesLeft = true;
   } else {
