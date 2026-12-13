@@ -13072,6 +13072,9 @@ void checkLd1020Sensor() {
 #define SOFT_GRAY  0x94B2  // Peters Apple-Auge: etwas dunkler als LIGHT_GRAY (Search-Screen)
 // Dunkleres Grau für MAC-Adressen als Kontrast zu normalem Text (RGB565: RGB(128,128,128) = 0x8410)
 #define MAC_GRAY 0x8410
+#define SNIFFER_BLUE 0x053F  // helles Azur (Peters Regel 13.12.26: rot = Warnung,
+                             // der Sniffer darf nicht warnen. Wie MICROSOFT_BLUE,
+                             // aber andere Zone: Status oben/Balken, nicht Liste.)
 // Thermal-Graustufen: Hintergrund wird grauer je mehr gedrosselt wird (nur ohne Alarm!)
 #define THERMAL_GRAY_WARN 0x18C3  // dunkelgrau ~10% bei Throttle (>=55°C)
 #define THERMAL_GRAY_CRIT 0x39E7  // mittelgrau ~23% bei Notfall (>=60°C)
@@ -13416,8 +13419,8 @@ void updateDisplay(){
           // Radar an = 'Radar active' in ROT statt 'Don't Panic' (orange)
           // — spart den Status-Knopf oben rechts.
           if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
-            // Capture laeuft: 'Sniffer active' in Rot (Peters Wunsch statt 'Radar active')
-            tft.setTextColor(ST77XX_RED, bgColor);
+            // Capture laeuft: 'Sniffer active' in BLAU (Peters Regel: rot = Warnscreen!)
+            tft.setTextColor(SNIFFER_BLUE, bgColor);
             tft.setCursor(5, 5);
             tft.print("Sniffer");
             tft.setCursor(5, 33);
@@ -13932,7 +13935,7 @@ void updateDisplay(){
     int w = (int)(((uint64_t)(CAPTURE_MS - left) * 170) / CAPTURE_MS);
     if (w < 1) w = 1;
     if (w > 170) w = 170;
-    tft.fillRect(0, 317, w, 3, ST77XX_RED);
+    tft.fillRect(0, 317, w, 3, SNIFFER_BLUE);  // blau wie der Text (rot = Warnung)
     if (w < 170) tft.fillRect(w, 317, 170 - w, 3, bgColor);
   } else if (barWasOn) {
     barWasOn = false;
