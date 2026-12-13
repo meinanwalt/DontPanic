@@ -94,11 +94,11 @@ static uint32_t gBootIgnoreUntilMs = 0;
 struct CapRec {
   uint32_t t;
   int16_t  rssi;
-  char     kind[8];
-  char     key[24];
-  char     name[32];
+  char     kind[4];
+  char     key[20];
+  char     name[24];
 };
-static const uint16_t  CAP_MAX      = 600;
+static const uint16_t  CAP_MAX      = 250;  // ~15KB (vorher 43KB — plaettete den Heap)
 static const uint32_t  CAPTURE_MS   = 120000UL;  // 2 Minuten
 static uint32_t        gCaptureUntilMs = 0;
 static CapRec          gCaptureBuf[CAP_MAX];
@@ -111,7 +111,7 @@ static void captureStart() {
   gCaptureCount = 0;
   gCaptureDropped = 0;
   gCaptureUntilMs = millis() + CAPTURE_MS;
-  Serial.println("CAPSTART|" + String(millis()));
+  Serial.println("CAPSTART|" + String(millis()) + "|heap=" + String(ESP.getFreeHeap()));
   piezoStart(1);  // 1x piep = Aufzeichnung laeuft
 }
 
@@ -129,7 +129,7 @@ static void handleCapture() {
   static bool wasActive = false;
   bool active = ((int32_t)(millis() - gCaptureUntilMs) < 0);
   if (wasActive && !active) {
-    Serial.println("CAPEND|" + String(millis()) + "|n=" + String(gCaptureCount) + "|drop=" + String(gCaptureDropped));
+    Serial.println("CAPEND|" + String(millis()) + "|n=" + String(gCaptureCount) + "|drop=" + String(gCaptureDropped) + "|heap=" + String(ESP.getFreeHeap()));
     piezoStart(2);  // 2x piep = Aufzeichnung beendet
   }
   wasActive = active;
@@ -418,12 +418,23 @@ static void upsertDevice(const String& key,const String& name,const String& kind
   if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
     // Feste Felder, KEINE Heap-Allokation pro Paket (PANIC-Reset-Fix).
     if (gCaptureCount < CAP_MAX) {
-      CapRec &cr = gCaptureBuf[gCaptureCount++];
-      cr.t = millis();
-      cr.rssi = (int16_t)rssi;
-      strncpy(cr.kind, kind.c_str(), sizeof(cr.kind) - 1); cr.kind[sizeof(cr.kind) - 1] = 0;
-      strncpy(cr.key,  key.c_str(),  sizeof(cr.key)  - 1); cr.key[sizeof(cr.key)  - 1] = 0;
-      strncpy(cr.name, name.c_str(), sizeof(cr.name) - 1); cr.name[sizeof(cr.name) - 1] = 0;
+      // Dedupe: dasselbe Key innerhalb 2s nicht erneut (2 Min Fenster statt 10 s)
+      uint32_t t = millis();
+      bool dup = false;
+      uint16_t lookback = (gCaptureCount < 64) ? gCaptureCount : 64;
+      for (uint16_t k = 1; k <= lookback && !dup; k++) {
+        const CapRec &pr = gCaptureBuf[gCaptureCount - k];
+        if ((uint32_t)(t - pr.t) > 2000) break;
+        if (strncmp(pr.key, key.c_str(), sizeof(pr.key)) == 0) dup = true;
+      }
+      if (!dup) {
+        CapRec &cr = gCaptureBuf[gCaptureCount++];
+        cr.t = t;
+        cr.rssi = (int16_t)rssi;
+        strncpy(cr.kind, kind.c_str(), sizeof(cr.kind) - 1); cr.kind[sizeof(cr.kind) - 1] = 0;
+        strncpy(cr.key,  key.c_str(),  sizeof(cr.key)  - 1); cr.key[sizeof(cr.key)  - 1] = 0;
+        strncpy(cr.name, name.c_str(), sizeof(cr.name) - 1); cr.name[sizeof(cr.name) - 1] = 0;
+      }
     } else gCaptureDropped++;
   }
   // Memory-Schutz: Begrenze gActiveDevices auf max 200 Einträge
@@ -559,7 +570,11 @@ static bool isSmartphone(const String& label){
 // Hole die nähesten BLE-Geräte und offene WiFi-Netze sortiert nach RSSI (stärkste zuerst), gruppiert nach Name
 static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount){
   *foundCount = 0;
-  std::vector<DeviceEntry> allDevices;
+  // HEAP-FIX (PANIC-Reset 13.12.26): alle Behaelter statisch + clear(),
+  // damit pro Display-Refresh kein Realloc/Node-Churn mehr entsteht.
+  // Ursache war: vector push_back -> operator new -> bad_alloc -> abort.
+  static std::vector<DeviceEntry> allDevices;
+  allDevices.clear();  // Kapazitaet bleibt — kein Realloc im Betrieb
   
   // Debug: Zähle alle BLE-Geräte
   int totalBleDevices = 0;
@@ -705,7 +720,8 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
   });
   
   // Gruppiere identische Namen und zähle sie
-  std::map<String, DeviceEntry> groupedDevices;  // Key: normLabelKey(name)
+  static std::map<String, DeviceEntry> groupedDevices;  // statisch (HEAP-FIX), Key: normLabelKey(name)
+  groupedDevices.clear();
   
   int macAddressesBeforeGrouping = 0;
   int macAddressesAfterGrouping = 0;
@@ -739,7 +755,8 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
   }
   
   // Konvertiere Map zu Vector und sortiere nach RSSI (stärkste zuerst)
-  std::vector<DeviceEntry> uniqueDevices;
+  static std::vector<DeviceEntry> uniqueDevices;  // statisch (HEAP-FIX)
+  uniqueDevices.clear();  // Kapazitaet bleibt
   for(auto it = groupedDevices.begin(); it != groupedDevices.end(); ++it){
     uniqueDevices.push_back(it->second);
   }
