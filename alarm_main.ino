@@ -13536,7 +13536,14 @@ void updateDisplay(){
       }
       int wordLines = 0;
       int lineW = 0;
-      int lineLimit = 100;  // Zeile 1: Platz fuer Distanz rechts
+      // Zeile-1-Breite REAL berechnen: nur so viel reservieren wie die
+      // Distanz tatsaechlich braucht (frueher pauschal 100px — 'Microsoft'
+      // (106px) fiel dadurch auf Size 1, obwohl '3m' nur ~34px braucht).
+      uint16_t distW2, distH2;
+      tft.setTextSize(2);
+      tft.getTextBounds(distStr, 0, 0, &x1, &y1, &distW2, &distH2);
+      int lineLimit = 168 - (int)distW2 - 12 - 5;
+      if (lineLimit < 60) lineLimit = 60;
       for (int ti = 0; ti < nToks && wordLines < 3; ti++) {
         String word = toks[ti];
         if (lineW > 0) lineW += gaps[ti];

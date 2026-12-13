@@ -746,7 +746,7 @@ static const CompanyDbEntry kCompanyDb[] = {
   {0x02E2,"NTT docomo"},
   {0x02E3,"Carmanah Technologies"},
   {0x02E4,"Bytestorm"},
-  {0x02E5,"Espressif Systems (Shang"},
+  {0x02E5,"Espressif Systems"},
   {0x02E6,"Unwire"},
   {0x02E7,"Connected Yard"},
   {0x02E8,"American Music Environme"},
