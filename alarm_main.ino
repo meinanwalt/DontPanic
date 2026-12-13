@@ -10449,7 +10449,7 @@ static String detectAppleDeviceType(const NimBLEAdvertisedDevice* adv) {
             auto pct = [](uint8_t nib) -> int { return (nib <= 10) ? nib * 10 : -1; };
             int l = pct(b1 & 0x0F), r = pct(b1 >> 4), c = pct(b2 & 0x0F);
             char buf[28];
-            snprintf(buf, sizeof(buf), " %s %d/%d/%d", zustand.c_str(), l, r, c);
+            snprintf(buf, sizeof(buf), " %s/%d/%d/%d", zustand.c_str(), l, r, c);  // 'aus/20/20/20' (Peters Slash)
             String bat = String(buf);
             bat.replace("/-1", "/?");  // fehlende Nibbles ehrlich als ? zeigen
             if(bat.endsWith(" ?")) bat = bat.substring(0, bat.length() - 2);
@@ -13599,6 +13599,10 @@ void updateDisplay(){
 
   // Geräte-Liste - abhängig vom verfügbaren Platz
   int lineHeight = 11;  // Kompakt aber lesbar, direkt nacheinander ohne Abstand
+  // Listen-Unterkante: Searchin 295 (Versionsstreifen), ueberall sonst 315 —
+  // dort lebt nichts (Capture-Balken bei 317 bleibt frei). Peters Bug-Report:
+  // die Alarm-Liste erreichte den Display-Boden nicht.
+  int listBottom = (gMode == MODE_LEARN) ? 295 : 315;
   // SYNC (Peters Wunsch): Kopf-Inhalt + GENAU 1 kleine Zeile Abstand —
   // in allen vier Bildschirmen gleich (Search, DontPanic, Alarm orange,
   // Alarm rot). Frueher: Alarm 0px, Modus-Bildschirme 16px.
@@ -13610,7 +13614,7 @@ void updateDisplay(){
                        : (modeTwoLinesLeft ? (33 + 24) : (5 + 24));  // Mode-Text Ende (Size 3 = 24px Hoehe)
     startY = headBottom + lineHeight;
   }
-  int maxRows = (295 - startY) / lineHeight;  // unten bleibt Radar-Status reserviert
+  int maxRows = (listBottom - startY) / lineHeight;
   if (maxRows < 1) maxRows = 1;
   if (maxRows > 27) maxRows = 27;
 
@@ -13665,7 +13669,7 @@ void updateDisplay(){
   // Full-Redraw erzwingen, weil die gespeicherten Zeilenpositionen stimmen
   // wuerden (sonst Flackern/Fehlstellen).
   {
-    int avail = 295 - startY;
+    int avail = listBottom - startY;
     lineHeight = 11;
     if (deviceCount > 0 && deviceCount * lineHeight > avail) {
       lineHeight = avail / deviceCount;
@@ -13686,7 +13690,7 @@ void updateDisplay(){
     // Bei Full-Redraw: Ganzen Bereich löschen (volle Hoehe — wichtig bei
     // dynamischer Zeilenhoehe, sonst bleiben Reste der aelteren Zeilen)
     if (lastDeviceCount > 0 || deviceCount > 0) {
-      tft.fillRect(0, startY - 5, 170, 295 - startY + 15, bgColor);
+      tft.fillRect(0, startY - 5, 170, listBottom - startY + 15, bgColor);
     }
   }
   
@@ -13937,7 +13941,8 @@ void updateDisplay(){
       tft.setCursor(165 - vw, 305);  // Version rechts unten, allein
       tft.print(vtxt);
     } else {
-      tft.fillRect(0, 295, 170, 25, bgColor);  // Reste entfernen
+      // Kein Reste-Loescher mehr: die Liste reicht jetzt bis 315 und ihre
+      // eigene Reinigung ueberdeckt den alten Versions-Streifen (295-315).
     }
   }
 
