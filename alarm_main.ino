@@ -89,10 +89,19 @@ static uint32_t gBootIgnoreUntilMs = 0;
 // Capture-Modus (Peters Feld-Idee): Long-Press snifft 2 Min ALLE Beacons
 // (BLE/WiFi/DJI) mit Zeitstempel — Bodenwahrheit wenn Beamte vorbeikommen.
 // Long-Press ersetzt voruebergehend den Radar-Toggle.
+// Capture-Records LIEGEN im statischen Speicher (36KB) — kein Heap-Churn,
+// denn String-Konkatenation pro Paket brachte PANIC-Resets.
+struct CapRec {
+  uint32_t t;
+  int16_t  rssi;
+  char     kind[8];
+  char     key[24];
+  char     name[32];
+};
 static const uint16_t  CAP_MAX      = 600;
 static const uint32_t  CAPTURE_MS   = 120000UL;  // 2 Minuten
 static uint32_t        gCaptureUntilMs = 0;
-static String          gCaptureBuf[CAP_MAX];
+static CapRec          gCaptureBuf[CAP_MAX];
 static uint16_t        gCaptureCount = 0;
 static uint16_t        gCaptureDropped = 0;
 
@@ -134,8 +143,14 @@ static void handleCaptureDump() {
     if (c == '\n' || c == '\r') {
       if (line == "dump") {
         Serial.println("CAPDUMP|n=" + String(gCaptureCount) + "|drop=" + String(gCaptureDropped));
-        for (uint16_t i = 0; i < gCaptureCount; i++) Serial.println("CAPD|" + gCaptureBuf[i]);
+        for (uint16_t i = 0; i < gCaptureCount; i++) {
+          const CapRec &cr = gCaptureBuf[i];
+          Serial.printf("CAPD|%u|%s|%s|%d|%s\n", cr.t, cr.kind, cr.key, (int)cr.rssi, cr.name);
+        }
         Serial.println("CAPDUMPEND");
+      } else if (line == "cap") {
+        captureToggle();  // Capture auch per USB-Kommando startbar (Feldtest ohne Knopf)
+        Serial.println("CAPTOGGLE|" + String(millis()));
       }
       line = "";
     } else if (line.length() < 16) {
@@ -401,11 +416,15 @@ static bool isCriticalLabel(const String& s);
 static void upsertDevice(const String& key,const String& name,const String& kind,int rssi,bool alarmRelevant){
   // Capture-Modus: jedes gesehene Geraet mit Zeitstempel festhalten
   if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
-    // Nur Puffer — KEIN Live-Serial-Druck pro Paket (brachte den Watchdog
-    // zum Zuschlagen: 100 Pakete/s x 5ms UART = ueberlaufende Hauptschleife).
-    String line = String(millis()) + "|" + kind + "|" + key + "|" + String(rssi) + "|" + name;
-    if (gCaptureCount < CAP_MAX) gCaptureBuf[gCaptureCount++] = line;
-    else gCaptureDropped++;
+    // Feste Felder, KEINE Heap-Allokation pro Paket (PANIC-Reset-Fix).
+    if (gCaptureCount < CAP_MAX) {
+      CapRec &cr = gCaptureBuf[gCaptureCount++];
+      cr.t = millis();
+      cr.rssi = (int16_t)rssi;
+      strncpy(cr.kind, kind.c_str(), sizeof(cr.kind) - 1); cr.kind[sizeof(cr.kind) - 1] = 0;
+      strncpy(cr.key,  key.c_str(),  sizeof(cr.key)  - 1); cr.key[sizeof(cr.key)  - 1] = 0;
+      strncpy(cr.name, name.c_str(), sizeof(cr.name) - 1); cr.name[sizeof(cr.name) - 1] = 0;
+    } else gCaptureDropped++;
   }
   // Memory-Schutz: Begrenze gActiveDevices auf max 200 Einträge
   // Wenn zu viele Geräte, entferne die ältesten
