@@ -26,7 +26,7 @@ struct DeviceEntry;
 #define DEBUG_SERIAL 1 // set 1 to enable serial debug prints (adds a lot of flash usage)
 
 // ================== Versionierung ==================
-#define FIRMWARE_VERSION "v1.4.5"
+#define FIRMWARE_VERSION "v1.5.0"
 #define FIRMWARE_DATE "2026-12-12"
 #define FIRMWARE_AUTHOR "Pille & Peter"
 
@@ -13910,15 +13910,7 @@ void updateDisplay(){
       String vtxt = FIRMWARE_VERSION;
       bool unclean = resetWasUnclean();
       if (unclean) vtxt += String("  ") + resetReasonName();
-      // REC-Countdown links waehrend Capture (Peters Feld-Idee)
-      if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
-        uint32_t left = (gCaptureUntilMs - millis()) / 1000;
-        String rec = String("REC ") + String(left / 60) + ":" + (left % 60 < 10 ? "0" : "") + String(left % 60);
-        tft.setTextSize(1);
-        tft.setTextColor(DARK_ORANGE, bgColor);
-        tft.setCursor(2, 305);
-        tft.print(rec);
-      }
+      // (REC-Zahl entfernt 13.12.26 — der Capture-Balken unten ist der Status)
       tft.setTextColor(unclean ? DARK_ORANGE : LIGHT_GRAY, bgColor);
       int16_t vx1, vy1;
       uint16_t vw, vh;
@@ -13928,6 +13920,23 @@ void updateDisplay(){
     } else {
       tft.fillRect(0, 295, 170, 25, bgColor);  // Reste entfernen
     }
+  }
+
+  // Capture-Progress-Bar (Peters Ersatz fuer den REC-Countdown): 3px ganz
+  // unten (y=317), laeuft waehrend Capture von links nach rechts, dann weg.
+  // NACH dem Version-Block zeichnen — dessen Loesch-Rechteck reicht bis 319!
+  static bool barWasOn = false;
+  if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
+    barWasOn = true;
+    uint32_t left = gCaptureUntilMs - millis();
+    int w = (int)(((uint64_t)(CAPTURE_MS - left) * 170) / CAPTURE_MS);
+    if (w < 1) w = 1;
+    if (w > 170) w = 170;
+    tft.fillRect(0, 317, w, 3, ST77XX_RED);
+    if (w < 170) tft.fillRect(w, 317, 170 - w, 3, bgColor);
+  } else if (barWasOn) {
+    barWasOn = false;
+    tft.fillRect(0, 317, 170, 3, bgColor);
   }
 }
 
