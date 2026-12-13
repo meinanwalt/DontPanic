@@ -401,10 +401,11 @@ static bool isCriticalLabel(const String& s);
 static void upsertDevice(const String& key,const String& name,const String& kind,int rssi,bool alarmRelevant){
   // Capture-Modus: jedes gesehene Geraet mit Zeitstempel festhalten
   if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
+    // Nur Puffer — KEIN Live-Serial-Druck pro Paket (brachte den Watchdog
+    // zum Zuschlagen: 100 Pakete/s x 5ms UART = ueberlaufende Hauptschleife).
     String line = String(millis()) + "|" + kind + "|" + key + "|" + String(rssi) + "|" + name;
     if (gCaptureCount < CAP_MAX) gCaptureBuf[gCaptureCount++] = line;
     else gCaptureDropped++;
-    Serial.println("CAP|" + line);
   }
   // Memory-Schutz: Begrenze gActiveDevices auf max 200 Einträge
   // Wenn zu viele Geräte, entferne die ältesten
