@@ -13433,7 +13433,7 @@ void updateDisplay(){
           // Zeilen die bei Size 3 zu breit sind ('continuously', 'and
           // notify') fallen automatisch auf Size 2 — gleiche Philosophie
           // wie beim Alarm-Titel.
-          const char* lines[8] = {"Don't", "Panic..", "we", "continuously",
+          const char* lines[8] = {"Don't", "Panic", "we", "continuously",
                                   "scan your", "EM Field", "and notify", "you"};
           for (int wi = 0; wi < 8; wi++) {
             String w = lines[wi];
@@ -13469,7 +13469,7 @@ void updateDisplay(){
             tft.setCursor(5, 5);
             tft.print("Don't");
             tft.setCursor(5, 33);
-            tft.print("Panic..");
+            tft.print("Panic");
           }
         }
       } else {
@@ -13944,16 +13944,13 @@ void updateDisplay(){
       tft.setCursor(168 - pw, 29);
       tft.print(sB);
       // 'Devices' als leise Beschriftung (Peters Wunsch): Listenschrift
-      // (Size 1), rechtsbuendig. Direkt UNTER den Zahlen ging nicht:
-      // 'Panic..' laeuft mit seinen zwei Punkten bis x=131, 'Devices'
-      // braucht 42px (x=126..168) — haette den letzten Punkt gefressen.
-      // Darum sitzt die Zeile unter dem Titelblock (y=58) auf gleicher
-      // Hoehe wie 'we' — rechte Spalte: Zahl, Zahl, Beschriftung.
+      // (Size 1), rechtsbuendig, DIREKT unter den Zahlen. Seit 'Panic'
+      // ohne Punkte ist die Spalte frei (Panic endet bei x=95).
       tft.setTextSize(1);
       tft.getTextBounds("Devices", 0, 0, &px1, &py1, &pw, &ph);
-      tft.fillRect(122, 57, 48, 12, bgColor);
+      tft.fillRect(122, 44, 48, 12, bgColor);
       tft.setTextColor(SOFT_GRAY, bgColor);
-      tft.setCursor(168 - pw, 58);
+      tft.setCursor(168 - pw, 45);
       tft.print("Devices");
       tft.setTextSize(2);
     }
