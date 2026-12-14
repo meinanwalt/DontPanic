@@ -11161,8 +11161,8 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   if (gapName.indexOf("LG_Speaker") >= 0) {
     return "LG Soundbar";
   }
-  if (gapName.indexOf("LE_WF_1000XM4") >= 0) {
-    return "Sony WF 1000XM4";  // Peters Uebersetzung 15.12.26
+  if (gapName.indexOf("LE_WF-1000XM4") >= 0 || gapName.indexOf("LE_WF_1000XM4") >= 0) {
+    return "Sony WF 1000XM4";  // Peters Uebersetzung 15.12.26 (echte GAP: LE_WF-1000XM4)
   }
   if (gapName.indexOf("LE_BWHP") >= 0) {
     return "B&W Headphones";  // Bowers & Wilkins Kopfhoerer (Peters Name 14.12.26)
