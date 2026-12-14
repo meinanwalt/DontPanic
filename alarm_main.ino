@@ -91,6 +91,25 @@ static uint32_t gBootIgnoreUntilMs = 0;
 // Long-Press ersetzt voruebergehend den Radar-Toggle.
 // Capture-Records LIEGEN im statischen Speicher (36KB) — kein Heap-Churn,
 // denn String-Konkatenation pro Paket brachte PANIC-Resets.
+// ── Crash-Diagnostik (PANIC-Jagd 15.12.26) ──────────────────────────
+// Globaler operator new: wenn eine Allokation scheitert, protokollieren wir
+// GROESSE + Heap-Zustand BEVOR die Exception fliegt. Beim naechsten PANIC
+// steht dann im Log, WAS gescheitert ist: winzig + kaputter Heap = Korruption,
+// gross = Riesen-Anfrage, winzig + fast leer = Erschopfung.
+#include <new>
+void* operator new(size_t n) {
+  void* p = malloc(n);
+  if (!p) {
+    Serial.printf("[NEWFAIL] size=%u free=%u maxblock=%u intact=%d\n",
+                  (unsigned)n, (unsigned)ESP.getFreeHeap(),
+                  (unsigned)ESP.getMaxAllocHeap(),
+                  (int)heap_caps_check_integrity_all(false));
+    throw std::bad_alloc();
+  }
+  return p;
+}
+void* operator new[](size_t n) { return operator new(n); }
+
 struct CapRec {
   uint32_t t;
   int16_t  rssi;
