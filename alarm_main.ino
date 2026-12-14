@@ -112,6 +112,8 @@ void* operator new(size_t n) {
 }
 void* operator new[](size_t n) { return operator new(n); }
 
+#include "sos_payloads.h"  // NOTFALL-MODUS: Apple Pop-up Payloads
+
 struct CapRec {
   uint32_t t;
   int16_t  rssi;
@@ -159,6 +161,59 @@ static void handleCapture() {
   wasActive = active;
 }
 
+// ================== NOTFALL-MODUS (SOS) ==================
+// Ein Druck (oder USB 'sos') und das Geraet schreit: Apple Kopplungs-Pop-ups
+// mit 'HILFE' als Namen auf jedes iPhone in der Naehe (sos_payloads.h).
+// Defensive Waffe (Peters Regel: Schild, keine Waffe). Timeout 60s.
+static bool gSosActive = false;
+static uint32_t gSosUntilMs = 0;
+static uint32_t gSosLastRotateMs = 0;
+static uint8_t gSosIdx = 0;
+#define SOS_DURATION_MS 60000
+#define SOS_ROTATE_MS 2500
+
+static void sosBroadcast(uint8_t idx) {
+  NimBLEAdvertising* pAdv = NimBLEDevice::getAdvertising();
+  if (!pAdv) return;
+  pAdv->stop();
+  NimBLEAdvertisementData adv;
+  adv.addData(kSosApple[idx % 3], SOS_PAYLOAD_LEN);
+  NimBLEAdvertisementData scan;
+  scan.setName(SOS_NAMES[idx % 3]);  // OTA-Name -> Pop-up-Karte (Apple Spec 2.8)
+  pAdv->setAdvertisementData(adv);
+  pAdv->setScanResponseData(scan);
+  pAdv->start();
+}
+
+static void sosStop() {
+  gSosActive = false;
+  NimBLEAdvertising* pAdv = NimBLEDevice::getAdvertising();
+  if (pAdv) pAdv->stop();
+  Serial.println("SOS|off");
+}
+
+static void sosStart() {
+  gSosActive = true;
+  gSosUntilMs = millis() + SOS_DURATION_MS;
+  gSosLastRotateMs = millis();
+  gSosIdx = 0;
+  sosBroadcast(gSosIdx);
+  Serial.println("SOS|on|60s");
+}
+
+static void sosTick() {
+  if (!gSosActive) return;
+  uint32_t now = millis();
+  if ((int32_t)(now - gSosUntilMs) >= 0) { sosStop(); return; }
+  if ((int32_t)(now - gSosLastRotateMs) >= SOS_ROTATE_MS) {
+    gSosLastRotateMs = now;
+    gSosIdx = (uint8_t)((gSosIdx + 1) % 3);
+    sosBroadcast(gSosIdx);
+    Serial.printf("SOS|rot|%s|left=%us\n", SOS_NAMES[gSosIdx],
+                  (unsigned)((gSosUntilMs - now) / 1000));
+  }
+}
+
 // USB-Kommando 'dump': gibt den Capture-Puffer aus (non-blocking)
 static void handleCaptureDump() {
   static String line;
@@ -175,6 +230,8 @@ static void handleCaptureDump() {
       } else if (line == "cap") {
         captureToggle();  // Capture auch per USB-Kommando startbar (Feldtest ohne Knopf)
         Serial.println("CAPTOGGLE|" + String(millis()));
+      } else if (line == "sos") {
+        if (gSosActive) sosStop(); else sosStart();  // Notfall-Schrei an/aus
       } else if (line == "debug") {
         gDebugLogs = !gDebugLogs;  // Per-Paket-Logs an/aus (Label-Diagnose)
         Serial.println(String("DEBUG|") + (gDebugLogs ? "on" : "off"));
@@ -14475,6 +14532,7 @@ void loop() {
   // Long-Press Capture-Toggle (BOOT)
   handleRadarToggleButton();
   handleCapture();       // Capture-Ende erkennen (CAPEND + 2x piep)
+  sosTick();             // NOTFALL-MODUS: rotiert die HILFE-Pop-ups
   handleCaptureDump();   // USB dump: gibt Capture-Puffer aus
 
   // LD1020 Sensor immer prüfen (auch in LEARN, dort aber ohne Alarm-Trigger).
