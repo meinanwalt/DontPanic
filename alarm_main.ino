@@ -13639,7 +13639,7 @@ void updateDisplay(){
   if (gAlarmActive) {
     // SYNC: 1 Zeile Abstand — ABER Searchin bekommt 2 (Peters Jony-Ive-Tweak
     // 15.12.26: der Satz braucht Luft zur Liste). Alle anderen Schirme: 1.
-    startY = alarmHeaderBottom + lineHeight * ((gMode == MODE_LEARN) ? 2 : 1);
+    startY = alarmHeaderBottom + lineHeight * ((gMode == MODE_LEARN) ? 3 : 1);  // Poster-Luft (Peters Auge)
   } else {
     int headBottom = (gMode == MODE_LEARN) ? (5 + 7 * 28 + 24)   // 8-zeiliger Satz: 'field' endet bei 225
                        : (modeTwoLinesLeft ? (33 + 24) : (5 + 24));  // Mode-Text Ende (Size 3 = 24px Hoehe)
