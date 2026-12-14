@@ -13643,7 +13643,7 @@ void updateDisplay(){
                        : (modeTwoLinesLeft ? (33 + 24) : (5 + 24));  // Mode-Text Ende (Size 3 = 24px Hoehe)
     // Poster-Luft (Peters Jony-Ive-Tweak 15.12.26): Searchin ist die Anleitung
     // ('wie eine Ikea-Anleitung') und braucht 3 Zeilen Luft. DontPanic bleibt 1.
-    startY = headBottom + lineHeight * ((gMode == MODE_LEARN) ? 3 : 1);
+    startY = headBottom + lineHeight * ((gMode == MODE_LEARN) ? 2 : 1);
   }
   int maxRows = (listBottom - startY) / lineHeight;
   if (maxRows < 1) maxRows = 1;
