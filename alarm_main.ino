@@ -100,10 +100,12 @@ static uint32_t gBootIgnoreUntilMs = 0;
 void* operator new(size_t n) {
   void* p = malloc(n);
   if (!p) {
-    Serial.printf("[NEWFAIL] size=%u free=%u maxblock=%u intact=%d\n",
+    Serial.printf("[NEWFAIL] size=%u free=%u maxblock=%u intact=%d task=%s core=%d stack=%u\n",
                   (unsigned)n, (unsigned)ESP.getFreeHeap(),
                   (unsigned)ESP.getMaxAllocHeap(),
-                  (int)heap_caps_check_integrity_all(false));
+                  (int)heap_caps_check_integrity_all(false),
+                  pcTaskGetName(nullptr), (int)xPortGetCoreID(),
+                  (unsigned)uxTaskGetStackHighWaterMark(nullptr));
     throw std::bad_alloc();
   }
   return p;
@@ -14366,7 +14368,8 @@ void loop() {
     // Temperatur auslesen (ESP32 interner Sensor)
     float tempC = temperatureRead();
      
-    Serial.printf("[HEAP] free=%u min=%u max_alloc=%u temp=%.1f°C\n", freeHeap, minHeap, ESP.getMaxAllocHeap(), tempC);
+    Serial.printf("[HEAP] free=%u min=%u max_alloc=%u stack=%u temp=%.1f°C\n", freeHeap, minHeap, ESP.getMaxAllocHeap(),
+                  (unsigned)uxTaskGetStackHighWaterMark(nullptr), tempC);
     addLogLine("Heartbeat: loop() läuft, heap=" + String(freeHeap) + " temp=" + String(tempC, 1) + "°C");
      
     // Überhitzungs-Warnung
