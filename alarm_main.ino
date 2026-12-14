@@ -908,10 +908,18 @@ class BleSnapCallbacks : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice* dev) override {
     if (!dev || !gBleSnapMutex) return;
     if (xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
-      // Cap 64: 256 liess den Vektor auf ~64KB wachsen — dessen Realloc-
-      // Doubling warf bad_alloc auf dem BLE-Task (PANIC 13.12.26).
-      if (gBleSnapshot.size() < 64) {
-        gBleSnapshot.push_back(*dev);  // TIEFE Kopie — eigener Speicher
+      // Cap 32 + reserve: kein Realloc-Doubling mehr (PANIC 13.12.26) und der
+      // Copy-Burst halbiert (PANIC 15.12.26: [NEWFAIL] size=39 free=19KB —
+      // die push_back-Kopie starb am Burst-Gipfel, waehrend der Drain daneben
+      // lief. Der Heap war nicht kaputt, nur FUER EINEN MOMENT leer).
+      // Fang-Code: keine Kopie darf den BLE-Task toeten — Eintrag auslassen.
+      if (gBleSnapshot.capacity() == 0) gBleSnapshot.reserve(32);
+      if (gBleSnapshot.size() < 32) {
+        try {
+          gBleSnapshot.push_back(*dev);  // TIEFE Kopie — eigener Speicher
+        } catch (...) {
+          // Kein Platz in diesem Moment: diese Zeile fehlt, das Geraet lebt.
+        }
       }
       xSemaphoreGive(gBleSnapMutex);
     }
