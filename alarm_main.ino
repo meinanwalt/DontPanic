@@ -13981,14 +13981,31 @@ void updateDisplay(){
   // unten (y=317), laeuft waehrend Capture von links nach rechts, dann weg.
   // NACH dem Version-Block zeichnen — dessen Loesch-Rechteck reicht bis 319!
   static bool barWasOn = false;
+  bool barActive = false;
   if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
-    barWasOn = true;
+    // Capture: 2-Min-Balken
+    barActive = true;
     uint32_t left = gCaptureUntilMs - millis();
     int w = (int)(((uint64_t)(CAPTURE_MS - left) * 170) / CAPTURE_MS);
     if (w < 1) w = 1;
     if (w > 170) w = 170;
     tft.fillRect(0, 317, w, 3, SNIFFER_BLUE);  // blau wie der Text (rot = Warnung)
     if (w < 170) tft.fillRect(w, 317, 170 - w, 3, bgColor);
+  } else if (gMode == MODE_LEARN && !gAlarmActive) {
+    // Lern-Countdown (Peters Wunsch 15.12.26): zeigt wie lange der Search-
+    // Screen noch 'faengt' bis das Geraet scharf wird (LEARN_DURATION_MS).
+    uint32_t elapsed = millis() - gStartMs;
+    if (elapsed < LEARN_DURATION_MS) {
+      barActive = true;
+      int w = (int)(((uint64_t)elapsed * 170) / LEARN_DURATION_MS);
+      if (w < 1) w = 1;
+      if (w > 170) w = 170;
+      tft.fillRect(0, 317, w, 3, SNIFFER_BLUE);
+      if (w < 170) tft.fillRect(w, 317, 170 - w, 3, bgColor);
+    }
+  }
+  if (barActive) {
+    barWasOn = true;
   } else if (barWasOn) {
     barWasOn = false;
     tft.fillRect(0, 317, 170, 3, bgColor);
