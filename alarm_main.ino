@@ -11161,6 +11161,9 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   if (gapName.indexOf("LG_Speaker") >= 0) {
     return "LG Soundbar";
   }
+  if (gapName.indexOf("LE_WF_1000XM4") >= 0) {
+    return "Sony WF 1000XM4";  // Peters Uebersetzung 15.12.26
+  }
   if (gapName.indexOf("LE_BWHP") >= 0) {
     return "B&W Headphones";  // Bowers & Wilkins Kopfhoerer (Peters Name 14.12.26)
   }
@@ -13707,7 +13710,7 @@ void updateDisplay(){
     if (deviceCount == 0 && gMode == MODE_ARMED) {
       // Keine Geräte - zeige "Keine Geräte"
       tft.setTextSize(1);
-      uint16_t emptyTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
+      uint16_t emptyTextColor = TEXT_GRAY;
       tft.setTextColor(emptyTextColor, bgColor);
       tft.setCursor(5, startY + 10);
       tft.print("Keine Gerate");
@@ -13729,7 +13732,7 @@ void updateDisplay(){
         
         // Farbe bestimmen
         tft.setTextSize(1);
-        uint16_t deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
+        uint16_t deviceTextColor = TEXT_GRAY;  // einheitlich (Peters LG-Report 15.12.26)
         // MAC-Adressen (oder Labels die eine MAC enthalten) in hellgrau darstellen
         // (aber Special-Colors wie OPEN/AirTag/DJI/Apple behalten Vorrang)
         bool looksLikeMacLine = (displayName.length() == 17 && displayName.indexOf(':') >= 0) ||
@@ -13757,7 +13760,7 @@ void updateDisplay(){
         } else if (isAppleDisplayLabel(displayName) || isAppleDisplayLabel(deviceName) || isAppleDisplayLabel(originalName)) {
           deviceTextColor = APPLE_VIOLET;  // die ganze Apfelwelt lila (Peters Design)
         } else if (looksLikeMacLine) {
-          deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : MAC_GRAY;
+          deviceTextColor = MAC_GRAY;
         }
         // Kritisches in ROT: Abhör-/Behörden-Ausrüstung (Design-Update)
         if (isCriticalLabel(displayName) || isCriticalLabel(deviceName)) {
@@ -13784,7 +13787,7 @@ void updateDisplay(){
         tft.fillRect(0, startY - 5, 170, maxHeight, bgColor);
         // Zeige "Keine Gerate"
         tft.setTextSize(1);
-        uint16_t emptyTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
+        uint16_t emptyTextColor = TEXT_GRAY;  // einheitlich: Listen-BG ist immer schwarz
         tft.setTextColor(emptyTextColor, bgColor);
         tft.setCursor(5, startY + 10);
         tft.print("Keine Gerate");
@@ -13833,7 +13836,7 @@ void updateDisplay(){
           
           // Farbe bestimmen
           tft.setTextSize(1);
-          uint16_t deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : TEXT_GRAY;
+          uint16_t deviceTextColor = TEXT_GRAY;
           bool looksLikeMacLine = (displayName.length() == 17 && displayName.indexOf(':') >= 0) ||
                                   (deviceName.length() == 17 && deviceName.indexOf(':') >= 0) ||
                                   (displayName.indexOf(':') >= 0 && displayName.length() >= 8);
@@ -13859,7 +13862,7 @@ void updateDisplay(){
           } else if (isAppleDisplayLabel(displayName) || isAppleDisplayLabel(deviceName) || isAppleDisplayLabel(originalName)) {
             deviceTextColor = APPLE_VIOLET;  // die ganze Apfelwelt lila (Peters Design)
           } else if (looksLikeMacLine) {
-            deviceTextColor = gAlarmActive ? DARK_TEXT_GRAY : MAC_GRAY;
+            deviceTextColor = MAC_GRAY;
           }
           // Kritisches in ROT: Abhör-/Behörden-Ausrüstung (Design-Update)
           if (isCriticalLabel(displayName) || isCriticalLabel(deviceName)) {
