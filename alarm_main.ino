@@ -13932,17 +13932,30 @@ void updateDisplay(){
       // ehrliche Obergrenze — die Box darf 'Radar active'/'Panic' nicht
       // mehr am rechten Rand anschneiden.
       // Vertikal mittig zu 'Don't/Panic' (Textblock y=5..57, Zentrum 31)
-      tft.fillRect(130, 10, 40, 42, bgColor);
+      tft.fillRect(130, 5, 40, 44, bgColor);
       String sA = (nCertain > 99) ? String("99+") : String(nCertain);
       tft.setTextColor(nCertain > 0 ? DARK_ORANGE : SOFT_GRAY, bgColor);
       tft.getTextBounds(sA, 0, 0, &px1, &py1, &pw, &ph);
-      tft.setCursor(168 - pw, 13);
+      tft.setCursor(168 - pw, 9);   // 4px hoeher (Peters Tweak 15.12.26)
       tft.print(sA);
       String sB = (nLikely > 99) ? String("99+") : String(nLikely);
       tft.setTextColor(SOFT_GRAY, bgColor);
       tft.getTextBounds(sB, 0, 0, &px1, &py1, &pw, &ph);
-      tft.setCursor(168 - pw, 33);
+      tft.setCursor(168 - pw, 29);
       tft.print(sB);
+      // 'Devices' als leise Beschriftung (Peters Wunsch): Listenschrift
+      // (Size 1), rechtsbuendig. Direkt UNTER den Zahlen ging nicht:
+      // 'Panic..' laeuft mit seinen zwei Punkten bis x=131, 'Devices'
+      // braucht 42px (x=126..168) — haette den letzten Punkt gefressen.
+      // Darum sitzt die Zeile unter dem Titelblock (y=58) auf gleicher
+      // Hoehe wie 'we' — rechte Spalte: Zahl, Zahl, Beschriftung.
+      tft.setTextSize(1);
+      tft.getTextBounds("Devices", 0, 0, &px1, &py1, &pw, &ph);
+      tft.fillRect(122, 57, 48, 12, bgColor);
+      tft.setTextColor(SOFT_GRAY, bgColor);
+      tft.setCursor(168 - pw, 58);
+      tft.print("Devices");
+      tft.setTextSize(2);
     }
   }
   
