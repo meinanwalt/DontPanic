@@ -12805,6 +12805,29 @@ void processProbeRequestDetection() {
           lastRandomLog = now;
         }
       }
+
+      // WALD-REGEL (Peter 15.12.26): wer nach Heimnetzen ruft, hat sich
+      // gezeigt - eigene Poster-Zeile, auch ohne BLE-Zwilling. Name traegt
+      // ein '?' = "fragt nach Zuhause". Zufalls-MACs bleiben draussen
+      // (Zeilenflut ohne Identitaet); BLE-Zwillinge reichert findProbeRequestMatch
+      // wie bisher an. Clock-Regel: feste Puffer, nur die Lookup-Strings.
+      if (!isRandom && ssidList.length() > 0) {
+        char rowName[48];
+        char pkey[24];
+        char macShort[9];
+        snprintf(macShort, sizeof(macShort), "%.8s", macC);  // "XX:XX:XX"
+        String probeLabel = translateMacAddressIfNeeded(mac);
+        if (probeLabel.length() == 17 && probeLabel.indexOf(':') >= 0) {
+          // Kein Hersteller bekannt -> nur MAC-Schwanz
+          snprintf(rowName, sizeof(rowName), "Unbekannt %s?", macShort);
+        } else {
+          char lbl[32];
+          probeLabel.toCharArray(lbl, sizeof(lbl));
+          snprintf(rowName, sizeof(rowName), "%s %s?", lbl, macShort);
+        }
+        snprintf(pkey, sizeof(pkey), "PROBE:%s", macC);
+        upsertDevice(pkey, rowName, "WiFi", snap.rssi, /*alarmRelevant*/false);
+      }
     }
 
     // Wenn Snapshot alt ist: Reset
