@@ -422,6 +422,19 @@ static void macBytesToCstr(const uint8_t mac[6], char out[18]) {
 // Cache für Probe Request -> Gerätetyp Mapping
 static std::map<String, String> gProbeRequestCache;  // Key: MAC, Value: Gerätetyp
 
+// ---- ESP-NOW Zustand (v1.7) — hier OBEN weil alarmDrawBoth den Ohr-Status
+// fuer den violetten Titel braucht (Variablen muessen vor ihrer Nutzung stehen).
+#define ESPNOW_RING 4
+static char gEspNowRing[ESPNOW_RING][240];
+static volatile uint8_t gEspNowHead = 0;
+static volatile uint8_t gEspNowCount = 0;
+static uint32_t gEspNowLastRxMs = 0;
+static uint8_t gEspNowChannel = 1;
+static uint32_t gEspNowLastHopMs = 0;
+static inline bool espNowEarActive() {
+  return gEspNowLastRxMs != 0 && (millis() - gEspNowLastRxMs) < 60000;
+}
+
 // ================== BLE Scan Config =================
 // Adaptive Scan-Parameter für optimale Erfassung bei minimalem Stromverbrauch
 // Einheit: 0.625ms pro Scan-Parameter-Einheit
@@ -13541,6 +13554,7 @@ void updateDisplay(){
   } else if (!gAlarmActive) {
     if ((int32_t)(millis() - gCaptureUntilMs) < 0) modeStr = "DontPanic|sniff";  // Capture an = roter 'Sniffer active'-Text
     else modeStr = gRadarEnabled ? "DontPanic|radar" : "DontPanic";  // ARMED ohne Alarm; Radar-Wechsel erzwingt Redraw
+    if (espNowEarActive()) modeStr += "|ear";  // Ohr da = Titel violett (Redraw-Trigger)
     modeTextColor = DARK_ORANGE;  // DontPanic in Alarm-Hintergrundfarbe (Orange)
     modeTwoLinesLeft = true;
   } else {
@@ -13553,8 +13567,13 @@ void updateDisplay(){
       tft.fillRect(0, 0, 170, 62, bgColor);
     }
     if (modeStr.length() > 0) {
+      // Ohr-Indikator (Peter 15.12.26): Titelblock schwarz allein, dunkel-
+      // violett wenn ein Ohr (Sniffy) funk. Nur DontPanic-Schirm, nicht Poster.
+      uint16_t titleBg = (modeTwoLinesLeft && gMode != MODE_LEARN && espNowEarActive())
+                           ? (uint16_t)0x4828 /*Dunkles Violett*/ : bgColor;
+      if (titleBg != bgColor) tft.fillRect(0, 0, 129, 62, titleBg);
       tft.setTextSize(3);
-      tft.setTextColor(modeTextColor, bgColor);  // Verwende spezielle Farbe für Mode-Text
+      tft.setTextColor(modeTextColor, titleBg);  // Verwende spezielle Farbe für Mode-Text
       if (modeTwoLinesLeft) {
         if (gMode == MODE_LEARN) {
           // Peters Satz (8 Zeilen): der Bildschirm erklaert das Geraet.
@@ -13581,19 +13600,19 @@ void updateDisplay(){
           // — spart den Status-Knopf oben rechts.
           if ((int32_t)(millis() - gCaptureUntilMs) < 0) {
             // Capture laeuft: 'Sniffer active' in BLAU (Peters Regel: rot = Warnscreen!)
-            tft.setTextColor(SNIFFER_BLUE, bgColor);
+            tft.setTextColor(SNIFFER_BLUE, titleBg);
             tft.setCursor(5, 5);
             tft.print("Sniffer");
             tft.setCursor(5, 33);
             tft.print("active");
           } else if (gRadarEnabled) {
-            tft.setTextColor(ST77XX_RED, bgColor);
+            tft.setTextColor(ST77XX_RED, titleBg);
             tft.setCursor(5, 5);
             tft.print("Radar");
             tft.setCursor(5, 33);
             tft.print("active");
           } else {
-            tft.setTextColor(modeTextColor, bgColor);
+            tft.setTextColor(modeTextColor, titleBg);
             tft.setCursor(5, 5);
             tft.print("Don't");
             tft.setCursor(5, 33);
@@ -14274,14 +14293,6 @@ void resetLd1020Mute() {
 // (sys_evt-PANIC-Lektion) — nur kopieren, im Loop verschlucken.
 // Kanalsuche: Sniffys Kanal ist unbekannt -> v1 rotiert 1..13 bis zum ersten
 // Paket, dann steht der Kanal (Log sagt welcher).
-#define ESPNOW_RING 4
-static char gEspNowRing[ESPNOW_RING][240];
-static volatile uint8_t gEspNowHead = 0;
-static volatile uint8_t gEspNowCount = 0;
-static uint32_t gEspNowLastRxMs = 0;
-static uint8_t gEspNowChannel = 1;
-static uint32_t gEspNowLastHopMs = 0;
-
 static void onEspNowRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
   (void)info;  // Absender brauchen wir v1 nicht
   if (!data || len <= 0 || len >= (int)sizeof(gEspNowRing[0])) return;
