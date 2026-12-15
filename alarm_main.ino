@@ -434,6 +434,13 @@ static uint32_t gEspNowLastHopMs = 0;
 static inline bool espNowEarActive() {
   return gEspNowLastRxMs != 0 && (millis() - gEspNowLastRxMs) < 60000;
 }
+// Titel-Hintergrund (Peter 15.12.26): schwarz allein, DUNKEL violett wenn
+// ein Ohr funk (0x3006 = halb so hell wie der erste Versuch 0x4828).
+// EINE Quelle fuer alle Zeichenpfade — sonst wischt ein Pfad den anderen.
+static inline uint16_t titleBgColor() {
+  return (gMode != MODE_LEARN && !gAlarmActive && espNowEarActive())
+           ? (uint16_t)0x3006 : (uint16_t)0x0000;
+}
 
 // ================== BLE Scan Config =================
 // Adaptive Scan-Parameter für optimale Erfassung bei minimalem Stromverbrauch
@@ -13478,6 +13485,7 @@ void updateDisplay(){
     // bis ein Alarm zufaellig neu zeichnete). MUSS exakt zu modeStr unten passen!
     if ((int32_t)(millis() - gCaptureUntilMs) < 0) currentModeStr = "DontPanic|sniff";
     else currentModeStr = gRadarEnabled ? "DontPanic|radar" : "DontPanic";
+    if (espNowEarActive()) currentModeStr += "|ear";  // MUSS exakt zu modeStr unten passen!
   }
   
   // Full redraw wenn sich Hintergrundfarbe, Alarm-Status, Modus ODER Modus-String ändert
@@ -13526,7 +13534,9 @@ void updateDisplay(){
   if (radarOnlyChange) {
     // Nur die Woerter ('Don't/Panic..' <-> 'Radar active') loeschen — bis x=136
     // ('Panic..' reicht bis 131); die Zahlen werden im selben Frame neu gemalt.
-    tft.fillRect(0, 0, 136, 62, bgColor);
+    // Ohr-Wechsel faellt ebenfalls hierher: Clear muss die Titelfarbe wissen,
+    // sonst wischt Schwarz das Violett weg (Peters Beobachtung 15.12.26).
+    tft.fillRect(0, 0, 136, 62, titleBgColor());
   }
   
   // Im Alarm-Modus dunkles Grau für besseren Kontrast, sonst helles Grau
@@ -13569,8 +13579,7 @@ void updateDisplay(){
     if (modeStr.length() > 0) {
       // Ohr-Indikator (Peter 15.12.26): Titelblock schwarz allein, dunkel-
       // violett wenn ein Ohr (Sniffy) funk. Nur DontPanic-Schirm, nicht Poster.
-      uint16_t titleBg = (modeTwoLinesLeft && gMode != MODE_LEARN && espNowEarActive())
-                           ? (uint16_t)0x4828 /*Dunkles Violett*/ : bgColor;
+      uint16_t titleBg = titleBgColor();
       if (titleBg != bgColor) tft.fillRect(0, 0, 129, 62, titleBg);
       tft.setTextSize(3);
       tft.setTextColor(modeTextColor, titleBg);  // Verwende spezielle Farbe für Mode-Text
