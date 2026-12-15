@@ -7,6 +7,7 @@
 #include <SPI.h>
 #include <NimBLEDevice.h>
 #include <esp_heap_caps.h>
+#include <esp_now.h>   // v1.7 Sniffy-Verbund — MUSS vor WiFi.h (Shim-Kollision)
 #include <WiFi.h>
 #include <esp_wifi.h>  // Für Promiscuous Mode (DJI Remote-ID Detection)
 #include <esp_sleep.h> // Deep Sleep
@@ -26,7 +27,7 @@ struct DeviceEntry;
 #define DEBUG_SERIAL 1 // set 1 to enable serial debug prints (adds a lot of flash usage)
 
 // ================== Versionierung ==================
-#define FIRMWARE_VERSION "v1.6.0"
+#define FIRMWARE_VERSION "v1.7.0"
 #define FIRMWARE_DATE "2026-12-12"
 #define FIRMWARE_AUTHOR "Pille & Peter"
 
@@ -14267,6 +14268,71 @@ void resetLd1020Mute() {
 
 // ================== Setup =================
 
+// ================== ESP-NOW Empfang (v1.7, Peters Sniffy-Verbund) ==================
+// Sniffys senden blind alle 5s ihre Liste ("S1|MAC|rssi|name" pro Zeile).
+// Empfangs-Callback laeuft im WiFi-Task: KEINE Allokationen dort
+// (sys_evt-PANIC-Lektion) — nur kopieren, im Loop verschlucken.
+// Kanalsuche: Sniffys Kanal ist unbekannt -> v1 rotiert 1..13 bis zum ersten
+// Paket, dann steht der Kanal (Log sagt welcher).
+#define ESPNOW_RING 4
+static char gEspNowRing[ESPNOW_RING][240];
+static volatile uint8_t gEspNowHead = 0;
+static volatile uint8_t gEspNowCount = 0;
+static uint32_t gEspNowLastRxMs = 0;
+static uint8_t gEspNowChannel = 1;
+static uint32_t gEspNowLastHopMs = 0;
+
+static void onEspNowRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
+  (void)info;  // Absender brauchen wir v1 nicht
+  if (!data || len <= 0 || len >= (int)sizeof(gEspNowRing[0])) return;
+  uint8_t slot = gEspNowHead;
+  memcpy(gEspNowRing[slot], data, len);
+  gEspNowRing[slot][len] = 0;
+  gEspNowHead = (uint8_t)((slot + 1) % ESPNOW_RING);
+  if (gEspNowCount < ESPNOW_RING) gEspNowCount++;
+  gEspNowLastRxMs = millis();
+}
+
+void handleEspNowRing() {
+  // Kanalsuche: solange Funkstille, alle 15s einen Kanal weiter
+  if ((millis() - gEspNowLastRxMs) >= 20000 && (millis() - gEspNowLastHopMs) >= 15000) {
+    gEspNowLastHopMs = millis();
+    gEspNowChannel = (uint8_t)((gEspNowChannel % 13) + 1);
+    esp_wifi_set_channel(gEspNowChannel, WIFI_SECOND_CHAN_NONE);
+  }
+  while (gEspNowCount > 0) {
+    uint8_t slot = (uint8_t)((gEspNowHead + ESPNOW_RING - gEspNowCount) % ESPNOW_RING);
+    char* p = gEspNowRing[slot];
+    gEspNowCount--;
+    char* line = p;
+    while (line && *line) {
+      char* nl = strchr(line, '\n');
+      if (nl) *nl = 0;
+      if (strncmp(line, "S1|", 3) == 0) {
+        char* p1 = strchr(line + 3, '|');
+        char* p2 = p1 ? strchr(p1 + 1, '|') : nullptr;
+        if (p1 && p2) {
+          *p1 = 0; *p2 = 0;
+          const char* mac = line + 3;
+          int rssi = atoi(p1 + 1);
+          const char* name = p2 + 1;
+          char key[24];
+          snprintf(key, sizeof(key), "BLE:%s", mac);
+          // "Staerkerer gewinnt" (v1): nur uebernehmen wenn besser oder alt
+          bool take = true;
+          String k(key);
+          auto it = gActiveDevices.find(k);
+          if (it != gActiveDevices.end()) {
+            if (it->second.rssi >= rssi && (millis() - it->second.lastSeen) < 30000) take = false;
+          }
+          if (take) upsertDevice(k, name, "BLE", rssi, /*alarmRelevant*/false);
+        }
+      }
+      line = nl ? nl + 1 : nullptr;
+    }
+  }
+}
+
 void setup() {
   Serial.begin(115200);
   delay(100);
@@ -14361,6 +14427,13 @@ void setup() {
   // WiFi initialisieren (für Scanning) - VOR BLE!
   // WiFi und BLE teilen sich das Radio, WiFi muss zuerst initialisiert werden
   WiFi.mode(WIFI_STA);
+  // ESP-NOW Empfang (v1.7): Sniffy-Verbund (Broadcast braucht keinen Peer)
+  if (esp_now_init() == ESP_OK) {
+    esp_now_register_recv_cb(onEspNowRecv);
+    addLogLine("ESP-NOW: Empfang bereit");
+  } else {
+    addLogLine("ESP-NOW: Init fehlgeschlagen");
+  }
   WiFi.disconnect();
   delay(500);  // Länger warten damit WiFi richtig initialisiert ist
   WiFi.setAutoReconnect(false);
@@ -14598,6 +14671,7 @@ void loop() {
   handleRadarToggleButton();
   handleCapture();       // Capture-Ende erkennen (CAPEND + 2x piep)
   sosTick();             // NOTFALL-MODUS: rotiert die HILFE-Pop-ups
+  handleEspNowRing();    // v1.7: Sniffy-Empfang verschlucken (feste Puffer)
   handleCaptureDump();   // USB dump: gibt Capture-Puffer aus
 
   // LD1020 Sensor immer prüfen (auch in LEARN, dort aber ohne Alarm-Trigger).
