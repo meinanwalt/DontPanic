@@ -13895,16 +13895,21 @@ void updateDisplay(){
           tft.fillRect(0, yPos, 170, lineHeight, bgColor);
           needsUpdate = true;
         } else if (i >= lastDeviceCount) {
-          // Neues Gerät hinzugekommen - zeichne Zeile
+          // Neues Gerät hinzugekommen - Zeile leeren UND zeichnen (Ghost-Killer:
+          // sonst bleibt stehen was dort mal stand)
+          tft.fillRect(0, yPos, 170, lineHeight, bgColor);
           needsUpdate = true;
         } else {
-          // Bestehendes Gerät - prüfe ob Name oder RSSI sich geändert hat
+          // Bestehendes Gerät - prüfe ob Name, ZAHLER oder RSSI sich geändert hat
           String currentName = devices[i].name;
           String lastName = lastDevices[i].name;
           int currentRssi = devices[i].rssi;
           int lastRssi = lastDevices[i].rssi;
-          
-          if (currentName != lastName || abs(currentRssi - lastRssi) > 3) {
+          // Peters Foto-Bug 15.12.26: '(3)'->'(4)' aendert nur den Zaehler, nicht
+          // den Namen — die Erkennung war blind, das laengere alte '(13)' blieb
+          // als Geist stehen. Darum: count mitvergleichen.
+          if (currentName != lastName || devices[i].count != lastDevices[i].count ||
+              abs(currentRssi - lastRssi) > 3) {
             // Zeile hat sich geändert - lösche und neu zeichnen
             tft.fillRect(0, yPos, 170, lineHeight, bgColor);
             needsUpdate = true;
