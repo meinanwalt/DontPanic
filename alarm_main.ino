@@ -360,7 +360,7 @@ enum Mode { MODE_LEARN, MODE_ARMED };
 Mode gMode = MODE_LEARN;
 
 static const uint32_t LEARN_DURATION_MS   = 30ul * 1000ul;  // 30 Sekunden
-static const uint32_t WIFI_SCAN_PERIOD_MS = 30000;  // 30 Sekunden (länger wegen BLE-Konflikt)
+static const uint32_t WIFI_SCAN_PERIOD_MS = 120000;  // 2 Min (15.12.26: sys_evt-Druck halbieren)
 
 // ================== DJI Remote-ID Detection =================
 // DJI-Drohnen senden Remote-ID alle 2 Sekunden auf WiFi Channel 6 (2437 MHz) als Open Beacon
@@ -14017,7 +14017,7 @@ void updateDisplay(){
       tft.getTextBounds("Devices", 0, 0, &px1, &py1, &pw, &ph);
       tft.fillRect(122, 44, 48, 12, bgColor);
       tft.setTextColor(SOFT_GRAY, bgColor);
-      tft.setCursor(168 - pw, 45);
+      tft.setCursor(168 - pw, 46);  // 1px tiefer (Peters Auge 15.12.26)
       tft.print("Devices");
       tft.setTextSize(2);
     }
