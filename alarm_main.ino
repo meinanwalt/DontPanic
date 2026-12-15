@@ -12365,48 +12365,68 @@ void handleWifiScanResults(){
   int processed = 0;
   int openNetworksProcessed = 0;
   
+  // CLEANUP 15.12.26 (Peters Clock-Regel: Logik drosseln statt System sterben
+  // lassen). Feste Puffer statt String-Ketten: vorher ~8 Temporaries pro Netz
+  // (x20 Netze = ~160 Allokationen pro Scan im sys_evt-Umfeld), jetzt 2
+  // unvermeidbare beim upsertDevice-Aufruf. ABSTRICHE (dokumentiert, wie
+  // verabredet): SSID/Name auf feste Laenge gekappt (SSID-Standard ist 32
+  // Bytes = kein echter Verlust), MAC wird aus rohen Bytes formatiert
+  // (toUpperMac entfaellt in dieser Schleife).
+  char bssidBuf[18];
+  char ssidBuf[33];
+  char nameBuf[72];
+  char keyBuf[24];
+  char logBuf[96];
   for(int i = 0; i < maxProcess; ++i){
-    String bssid = toUpperMac(WiFi.BSSIDstr(i));
+    const uint8_t* bssidRaw = WiFi.BSSID(i);
+    if(!bssidRaw) continue;
+    snprintf(bssidBuf, sizeof(bssidBuf), "%02X:%02X:%02X:%02X:%02X:%02X",
+             bssidRaw[0], bssidRaw[1], bssidRaw[2], bssidRaw[3], bssidRaw[4], bssidRaw[5]);
     int32_t rssi = WiFi.RSSI(i);
-    String ssid = WiFi.SSID(i);
-    if(!ssid.length()) continue;
+    WiFi.SSID(i).toCharArray(ssidBuf, sizeof(ssidBuf));
+    if(!ssidBuf[0]) continue;
     
     // Prüfe Verschlüsselungstyp
     wifi_auth_mode_t encType = WiFi.encryptionType(i);
     bool isOpen = (encType == WIFI_AUTH_OPEN || encType == WIFI_AUTH_WEP);
     
     // Markiere offene WLANs mit unsichtbarem Marker für rote Anzeige
-    String deviceName = ssid;
+    snprintf(nameBuf, sizeof(nameBuf), "%s", ssidBuf);
 
     // ---- Drohnen (WiFi-SSID) ----
     // Autel sendet häufig SSIDs wie "Autel_XXXX"
-    {
-      String ssidLower = ssid;
-      ssidLower.toLowerCase();
-      if (ssidLower.startsWith("autel_")) {
-        String suffix = ssid.substring(6);
-        suffix.trim();
-        if (suffix.length() > 0) deviceName = "Autel Drone " + suffix;
-        else deviceName = "Autel Drone";
-      }
+    if (strncasecmp(ssidBuf, "autel_", 6) == 0) {
+      const char* p = ssidBuf + 6;
+      while (*p == ' ') p++;
+      char suffix[33];
+      snprintf(suffix, sizeof(suffix), "%s", p);
+      size_t L = strlen(suffix);
+      while (L > 0 && suffix[L-1] == ' ') suffix[--L] = 0;
+      if (L > 0) snprintf(nameBuf, sizeof(nameBuf), "Autel Drone %s", suffix);
+      else       snprintf(nameBuf, sizeof(nameBuf), "Autel Drone");
     }
     if(isOpen) {
       if(encType == WIFI_AUTH_OPEN) {
-        deviceName = "\xFFOPEN\xFF" + ssid;  // Unsichtbarer Marker
+        snprintf(nameBuf, sizeof(nameBuf), "\xFFOPEN\xFF%s", ssidBuf);  // Unsichtbarer Marker
       } else if(encType == WIFI_AUTH_WEP) {
-        deviceName = "\xFFWEP\xFF" + ssid;  // Unsichtbarer Marker
+        snprintf(nameBuf, sizeof(nameBuf), "\xFFWEP\xFF%s", ssidBuf);  // Unsichtbarer Marker
       }
       openNetworksProcessed++;
-      addLogLine("WIFI OPEN in handleWifiScanResults: " + ssid + " RSSI: " + String(rssi) + 
-                 " Type: " + (encType == WIFI_AUTH_OPEN ? "OPEN" : "WEP"));
+      snprintf(logBuf, sizeof(logBuf),
+               "WIFI OPEN in handleWifiScanResults: %s RSSI: %d Type: %s",
+               ssidBuf, (int)rssi, (encType == WIFI_AUTH_OPEN ? "OPEN" : "WEP"));
+      addLogLine(logBuf);
     }
     
-    upsertDevice("WIFI:"+bssid, deviceName, "WiFi", rssi, /*alarmRelevant*/false);
+    snprintf(keyBuf, sizeof(keyBuf), "WIFI:%s", bssidBuf);
+    upsertDevice(keyBuf, nameBuf, "WiFi", rssi, /*alarmRelevant*/false);
     processed++;
   }
   
   if(processed > 0) {
-    addLogLine("WiFi: " + String(processed) + " Netze verarbeitet, " + String(openNetworksProcessed) + " offene");
+    char sumBuf[64];
+    snprintf(sumBuf, sizeof(sumBuf), "WiFi: %d Netze verarbeitet, %d offene", processed, openNetworksProcessed);
+    addLogLine(sumBuf);
   }
 
   WiFi.scanDelete();
