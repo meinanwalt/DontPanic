@@ -431,15 +431,16 @@ static volatile uint8_t gEspNowCount = 0;
 static uint32_t gEspNowLastRxMs = 0;
 static uint8_t gEspNowChannel = 1;
 static uint32_t gEspNowLastHopMs = 0;
+static bool gEspNowChannelLocked = false;  // Sniffys Kanal aendert sich nie
 static inline bool espNowEarActive() {
   return gEspNowLastRxMs != 0 && (millis() - gEspNowLastRxMs) < 60000;
 }
 // Titel-Hintergrund (Peter 15.12.26): schwarz allein, DUNKEL violett wenn
-// ein Ohr funk (0x3006 = halb so hell wie der erste Versuch 0x4828).
+// ein Ohr funk (0x2004 = dunkles Violett, zweite Absenkung nach 0x4828/0x3006).
 // EINE Quelle fuer alle Zeichenpfade — sonst wischt ein Pfad den anderen.
 static inline uint16_t titleBgColor() {
   return (gMode != MODE_LEARN && !gAlarmActive && espNowEarActive())
-           ? (uint16_t)0x3006 : (uint16_t)0x0000;
+           ? (uint16_t)0x2004 : (uint16_t)0x0000;
 }
 
 // ================== BLE Scan Config =================
@@ -13580,7 +13581,8 @@ void updateDisplay(){
       // Ohr-Indikator (Peter 15.12.26): Titelblock schwarz allein, dunkel-
       // violett wenn ein Ohr (Sniffy) funk. Nur DontPanic-Schirm, nicht Poster.
       uint16_t titleBg = titleBgColor();
-      if (titleBg != bgColor) tft.fillRect(0, 0, 129, 62, titleBg);
+      // Peter: der GANZE Kopfblock wird violett (nur Hintergrund aendern)
+      if (titleBg != bgColor) tft.fillRect(0, 0, 170, 62, titleBg);
       tft.setTextSize(3);
       tft.setTextColor(modeTextColor, titleBg);  // Verwende spezielle Farbe für Mode-Text
       if (modeTwoLinesLeft) {
@@ -14093,14 +14095,14 @@ void updateDisplay(){
       // ehrliche Obergrenze — die Box darf 'Radar active'/'Panic' nicht
       // mehr am rechten Rand anschneiden.
       // Vertikal mittig zu 'Don't/Panic' (Textblock y=5..57, Zentrum 31)
-      tft.fillRect(130, 5, 40, 44, bgColor);
+      tft.fillRect(130, 5, 40, 44, titleBgColor());  // Ohr-Violett mitfärben
       String sA = (nCertain > 99) ? String("99+") : String(nCertain);
-      tft.setTextColor(nCertain > 0 ? DARK_ORANGE : SOFT_GRAY, bgColor);
+      tft.setTextColor(nCertain > 0 ? DARK_ORANGE : SOFT_GRAY, titleBgColor());
       tft.getTextBounds(sA, 0, 0, &px1, &py1, &pw, &ph);
       tft.setCursor(168 - pw, 9);   // 4px hoeher (Peters Tweak 15.12.26)
       tft.print(sA);
       String sB = (nLikely > 99) ? String("99+") : String(nLikely);
-      tft.setTextColor(SOFT_GRAY, bgColor);
+      tft.setTextColor(SOFT_GRAY, titleBgColor());
       tft.getTextBounds(sB, 0, 0, &px1, &py1, &pw, &ph);
       tft.setCursor(168 - pw, 29);
       tft.print(sB);
@@ -14109,8 +14111,8 @@ void updateDisplay(){
       // ohne Punkte ist die Spalte frei (Panic endet bei x=95).
       tft.setTextSize(1);
       tft.getTextBounds("Devices", 0, 0, &px1, &py1, &pw, &ph);
-      tft.fillRect(122, 44, 48, 12, bgColor);
-      tft.setTextColor(SOFT_GRAY, bgColor);
+      tft.fillRect(122, 44, 48, 12, titleBgColor());
+      tft.setTextColor(SOFT_GRAY, titleBgColor());
       tft.setCursor(168 - pw, 46);  // 1px tiefer (Peters Auge 15.12.26)
       tft.print("Devices");
       tft.setTextSize(2);
@@ -14304,6 +14306,7 @@ void resetLd1020Mute() {
 // Paket, dann steht der Kanal (Log sagt welcher).
 static void onEspNowRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
   (void)info;  // Absender brauchen wir v1 nicht
+  gEspNowChannelLocked = true;  // Kanal gefunden = fuer immer behalten
   if (!data || len <= 0 || len >= (int)sizeof(gEspNowRing[0])) return;
   uint8_t slot = gEspNowHead;
   memcpy(gEspNowRing[slot], data, len);
@@ -14314,8 +14317,11 @@ static void onEspNowRecv(const esp_now_recv_info_t* info, const uint8_t* data, i
 }
 
 void handleEspNowRing() {
-  // Kanalsuche: solange Funkstille, alle 15s einen Kanal weiter
-  if ((millis() - gEspNowLastRxMs) >= 20000 && (millis() - gEspNowLastHopMs) >= 15000) {
+  // Kanalsuche: solange Funkstille, alle 15s einen Kanal weiter.
+  // ABER: einmal empfangen = Kanal verriegelt (Sniffys AP-Kanal ist fest).
+  // Frueher sprang er nach 20s Stille weg — das liess das Ohr 'verschwinden'.
+  if (!gEspNowChannelLocked &&
+      (millis() - gEspNowLastRxMs) >= 20000 && (millis() - gEspNowLastHopMs) >= 15000) {
     gEspNowLastHopMs = millis();
     gEspNowChannel = (uint8_t)((gEspNowChannel % 13) + 1);
     esp_wifi_set_channel(gEspNowChannel, WIFI_SECOND_CHAN_NONE);
