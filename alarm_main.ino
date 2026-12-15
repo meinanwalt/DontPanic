@@ -14326,10 +14326,28 @@ void handleEspNowRing() {
     gEspNowChannel = (uint8_t)((gEspNowChannel % 13) + 1);
     esp_wifi_set_channel(gEspNowChannel, WIFI_SECOND_CHAN_NONE);
   }
+  // RUECKWEG (Peters Flackern 15.12.26): WiFi-Scan und DJI parken das Radio
+  // auf ihren Kanaelen und geben es nicht zurueck. Wenn verriegelt und seit
+  // >10s Funkstille: auf Sniffys Kanal zurueck — aber hoeflich, nicht mitten
+  // im Scan/DJI (sonst stoeren wir die — 'ueberschneidet sich was').
+  if (gEspNowChannelLocked && (millis() - gEspNowLastRxMs) >= 10000 &&
+      !gDjiPromiscuousActive && (millis() - gEspNowLastHopMs) >= 5000) {
+    int scanStatus = WiFi.scanComplete();
+    if (scanStatus != WIFI_SCAN_RUNNING) {
+      gEspNowLastHopMs = millis();
+      esp_wifi_set_channel(gEspNowChannel, WIFI_SECOND_CHAN_NONE);
+    }
+  }
   while (gEspNowCount > 0) {
     uint8_t slot = (uint8_t)((gEspNowHead + ESPNOW_RING - gEspNowCount) % ESPNOW_RING);
     char* p = gEspNowRing[slot];
     gEspNowCount--;
+    // Kanal merken: das Paket kam auf Sniffys Kanal an
+    {
+      uint8_t pC = 0;
+      wifi_second_chan_t sC = WIFI_SECOND_CHAN_NONE;
+      if (esp_wifi_get_channel(&pC, &sC) == ESP_OK && pC >= 1 && pC <= 13) gEspNowChannel = pC;
+    }
     char* line = p;
     while (line && *line) {
       char* nl = strchr(line, '\n');
