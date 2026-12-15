@@ -984,7 +984,8 @@ NimBLEScan* gScan=nullptr;
 // LÖSUNG: IM Callback kopieren (dort ist das Objekt stabil), der Loop verarbeitet
 // NUR noch unsere eigenen Kopien. getResults() wird nie wieder angefasst.
 static SemaphoreHandle_t gBleSnapMutex = nullptr;
-static std::vector<NimBLEAdvertisedDevice> gBleSnapshot;
+static std::vector<NimBLEAdvertisedDevice> gBleSnapshot;  // 32 feste Plätze (resize in setup)
+static uint8_t gBleSnapCount = 0;  // belegte Plätze (size() ist immer 32!)
 
 class BleSnapCallbacks : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice* dev) override {
@@ -995,10 +996,15 @@ class BleSnapCallbacks : public NimBLEScanCallbacks {
       // die push_back-Kopie starb am Burst-Gipfel, waehrend der Drain daneben
       // lief. Der Heap war nicht kaputt, nur FUER EINEN MOMENT leer).
       // Fang-Code: keine Kopie darf den BLE-Task toeten — Eintrag auslassen.
-      if (gBleSnapshot.capacity() == 0) gBleSnapshot.reserve(32);
-      if (gBleSnapshot.size() < 32) {
+      // KASERNEN-PRINZIP (PANIC 15.12.26, [NEWFAIL] size=3584): die 32 Plätze
+      // werden EINMAL gebaut (resize in setup) und danach nur noch BESetzt —
+      // die internen Puffer der alten Einträge werden wiederverwendet statt bei
+      // jeder Kopie frisch allociert. push_back kreierte neue Objekte (= frische
+      // Vektor-Allokationen im Burst) — ZUWEISUNG tut das nicht.
+      if (gBleSnapCount < 32) {
         try {
-          gBleSnapshot.push_back(*dev);  // TIEFE Kopie — eigener Speicher
+          gBleSnapshot[gBleSnapCount] = *dev;  // ZUWEISUNG — nutzt alte Puffer
+          gBleSnapCount++;
         } catch (...) {
           // Kein Platz in diesem Moment: diese Zeile fehlt, das Geraet lebt.
         }
@@ -14516,7 +14522,7 @@ void setup() {
   // 0 = Callback-Modus: Loeschen NACH dem Callback. Wir nutzen ausschliesslich
   // unsere eigenen Snapshots (getResults() nie), also geht uns nichts verloren.
   gScan->setMaxResults(0);
-  gBleSnapshot.reserve(64);  // Push_back soll NIE reallocen
+  gBleSnapshot.resize(32);   // KASERNE: 32 feste Plätze, einmal gebaut (PANIC 15.12.26)
   Serial.printf("[SNAP] sizeof(NimBLEAdvertisedDevice)=%u cap=%u\n",
     (unsigned)sizeof(NimBLEAdvertisedDevice), (unsigned)gBleSnapshot.capacity());
   gScan->start(0, false);  // 0 = unbegrenzt, false = nicht fortsetzen
@@ -14744,14 +14750,16 @@ void loop() {
       // Kapazitaet hin und her statt kaputtgeschmissen zu werden — vorher
       // musste gBleSnapshot nach jedem Takt von Null wachsen (Realloc-THROW).
       static std::vector<NimBLEAdvertisedDevice> localSnap;
-      if (localSnap.capacity() == 0) localSnap.reserve(64);  // nie reallocen
-      localSnap.clear();  // Kapazitaet bleibt erhalten
+      if (localSnap.capacity() < 32) localSnap.resize(32);  // Kaserne: feste Plätze
+      // KEIN clear() — die 32 Plätze bleiben bewohnt, damit die Zuweisung im
+      // Callback alte Puffer wiederverwendet (Kasernen-Prinzip, PANIC 15.12.26).
       if (gBleSnapMutex &&
           xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
         localSnap.swap(gBleSnapshot);
         xSemaphoreGive(gBleSnapMutex);
       }
-      int count = (int)localSnap.size();
+      int count = (int)gBleSnapCount;  // Zähler reist mit dem Swap
+      gBleSnapCount = 0;
       
       // Debug: Logge BLE-Status gelegentlich
       static uint32_t lastBleStatusLog = 0;
