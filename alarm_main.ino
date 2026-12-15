@@ -713,6 +713,7 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
       DeviceEntry entry;
         // Übersetze MAC-Adressen zu Herstellernamen wenn möglich (nur für BLE)
         String originalName = it->second.name;
+        if (originalName.c_str() == nullptr) originalName = String("");  // nie ohne Puffer
         if(it->second.kind == "DJI") {
           entry.name = it->second.name;  // DJI-Modellname direkt verwenden
         } else {
@@ -1142,6 +1143,9 @@ static bool isCriticalLabel(const String& s) {
 // ---- Apple-Labels fuer die LILA-Darstellung (Peters Design) ----
 // Lila = die ganze Apfelwelt. Türkis bleibt den Trackern vorbehalten.
 static bool isAppleDisplayLabel(const String& s) {
+  // Schutzwall (PANIC 15.12.26): ein String ohne Puffer (default/moved-from)
+  // laesst indexOf -> strstr(nullptr) abstuerzen (LoadProhibited, Kern 1).
+  if (s.length() == 0) return false;
   return s.indexOf("Apple") >= 0 || s.indexOf("iPhone") >= 0 || s.indexOf("iPad") >= 0 ||
          s.indexOf("iPod") >= 0 || s.indexOf("AirPods") >= 0 || s.indexOf("Beats") >= 0 ||
          s.indexOf("Watch getragen") >= 0 || s.indexOf("Uhr am Arm") >= 0 ||
@@ -13898,6 +13902,7 @@ void updateDisplay(){
       for (int i = 0; i < deviceCount && i < maxRows; i++) {
         int yPos = startY + (i * lineHeight);
         String originalName = devices[i].name;
+        if (originalName.c_str() == nullptr) originalName = String("");  // nie ohne Puffer
         String deviceName = translateMacAddressIfNeeded(devices[i].name);
         String displayName = truncateDeviceName(deviceName, 27);
         
@@ -14010,6 +14015,7 @@ void updateDisplay(){
         // Zeichne Zeile neu wenn nötig
         if (needsUpdate && i < deviceCount && i < maxRows) {
           String originalName = devices[i].name;
+        if (originalName.c_str() == nullptr) originalName = String("");  // nie ohne Puffer
           String deviceName = translateMacAddressIfNeeded(devices[i].name);
           String displayName = truncateDeviceName(deviceName, 27);
           
