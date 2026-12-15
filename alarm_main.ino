@@ -12444,10 +12444,16 @@ static bool isRandomizedMac(const uint8_t* mac) {
 // Extrahiere SSID-Liste aus Probe Request Frame
 // Probe Request Frame Struktur: Frame Control (2) + Duration (2) + DA (6) + SA (6) + BSSID (6) + Sequence (2) + Frame Body
 // Android 9+ sendet die letzten 6 verbundenen SSIDs in mehreren SSID IEs
-static String extractProbeRequestSsids(const uint8_t* p, uint16_t len) {
-  if (len < 24) return "";  // Mindestlänge für Management Frame Header
+// CLEANUP 15.12.26 (Peters Clock-Regel): kein String mehr in diesem heissen
+// Pfad — fester Ausgabepuffer. Logik IDENTISCH (dedup per Teilstring wie
+// vorher, MAX_SSIDS 10, Printable-Filter, Null-Byte-Abbruch).
+// ABSTRICHE: KEINE — 336 Bytes sind der Max-Fall der alten Logik
+// (10x32 Zeichen + 9 Kommas + Terminierung).
+static bool extractProbeRequestSsids(const uint8_t* p, uint16_t len, char* out, size_t outLen) {
+  out[0] = 0;
+  if (len < 24 || outLen < 2) return false;  // Mindestlänge für Management Frame Header
   
-  String ssidList = "";
+  size_t outPos = 0;
   uint16_t offset = 24;  // Nach Management Frame Header
   int ssidCount = 0;
   const int MAX_SSIDS = 10;  // Maximale Anzahl SSIDs (Android sendet bis zu 6)
@@ -12464,28 +12470,36 @@ static String extractProbeRequestSsids(const uint8_t* p, uint16_t len) {
     
     if (ieId == 0) {  // SSID IE (ID 0)
       if (ieLen > 0 && offset + 2 + ieLen <= len) {
-        String ssid = "";
+        char ssid[33];
+        int ssidLen = 0;
         bool hasValidChars = false;
         
         // Extrahiere SSID (kann auch leer sein für "any SSID")
         for (uint8_t i = 0; i < ieLen && i < 32; i++) {
           char c = (char)p[offset + 2 + i];
           if (c >= 32 && c <= 126) {  // Printable ASCII
-            ssid += c;
+            ssid[ssidLen++] = c;
             hasValidChars = true;
           } else if (c == 0) {
             // Null-Byte bedeutet "any SSID" - überspringen
             break;
           }
         }
+        ssid[ssidLen] = 0;
         
         // Füge SSID hinzu wenn sie gültig ist und nicht leer
-        if (hasValidChars && ssid.length() > 0) {
-          // Prüfe ob SSID bereits in Liste ist (Duplikate vermeiden)
-          if (ssidList.indexOf(ssid) < 0) {
-            if (ssidList.length() > 0) ssidList += ",";
-            ssidList += ssid;
-            ssidCount++;
+        if (hasValidChars && ssidLen > 0) {
+          // Prüfe ob SSID bereits in Liste ist (Duplikate vermeiden,
+          // Teilstring-Semantik wie die alte indexOf-Lösung)
+          if (outPos == 0 || strstr(out, ssid) == NULL) {
+            size_t need = (outPos > 0 ? 1 : 0) + (size_t)ssidLen;
+            if (outPos + need + 1 <= outLen) {
+              if (outPos > 0) out[outPos++] = ',';
+              memcpy(out + outPos, ssid, ssidLen);
+              outPos += ssidLen;
+              out[outPos] = 0;
+              ssidCount++;
+            }
           }
         }
       }
@@ -12496,7 +12510,7 @@ static String extractProbeRequestSsids(const uint8_t* p, uint16_t len) {
     if (offset >= len) break;
   }
   
-  return ssidList;
+  return outPos > 0;
 }
 
 // Bestimme Gerätetyp aus SSID-Liste (Android 9+ sendet letzte 6 verbundene SSIDs)
@@ -12745,8 +12759,11 @@ void processProbeRequestDetection() {
       macBytesToCstr(snap.sa, macC);
       String mac = String(macC);
 
-      // Extrahiere SSID-Liste jetzt im Loop (String-OK)
-      String ssidList = extractProbeRequestSsids(snap.frame, snap.frameLen);
+      // Extrahiere SSID-Liste jetzt im Loop (CLEANUP 15.12.26: fester Puffer,
+      // ein einziges String-Temp fuer die Folgelogik)
+      char ssidListBuf[336];
+      extractProbeRequestSsids(snap.frame, snap.frameLen, ssidListBuf, sizeof(ssidListBuf));
+      String ssidList(ssidListBuf);
 
       // Bestimme Gerätetyp aus SSID-Liste (Android 9+ sendet letzte 6 verbundene SSIDs)
       String deviceType = inferDeviceTypeFromSsids(ssidList);
