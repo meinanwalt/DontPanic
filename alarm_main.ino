@@ -619,7 +619,11 @@ static void expireOldDevices(){
     if(!isAirTag) {
       // Prüfe ob Gerät einen echten Namen hat (nicht nur MAC)
       String name = it->second.name;
-      bool isNamedDevice = (name.length() > 0 && !(name.length() == 17 && name.indexOf(':') >= 0) && name.indexOf("RandomMAC") < 0);
+      // FIX 16.12.26: auch "WechselMAC"/"Unbekannt" zaehlen NICHT als benannt
+      // (mein Label-Patch hatte sie in die 300s-Klasse gehievt = Kartei wuchs).
+      bool isNamedDevice = (name.length() > 0 && !(name.length() == 17 && name.indexOf(':') >= 0) &&
+                            name.indexOf("RandomMAC") < 0 && name.indexOf("WechselMAC") < 0 &&
+                            name.indexOf("Unbekannt") < 0);
       uint32_t expireTime = isNamedDevice ? 300000 : 120000;  // 300s für benannte, 120s für MAC-only
       if((int32_t)(now-it->second.lastSeen) > (int32_t)expireTime){
         it=gActiveDevices.erase(it);
@@ -628,6 +632,18 @@ static void expireOldDevices(){
     } else ++it;
   }
   
+  // HARTES DACH (16.12.26): die Kartei darf nicht wachsen bis die Listen-
+  // Pflege kriecht. Bei >120 Eintraegen die aeltesten raus, benannt oder
+  // nicht (Kasernen-Prinzip: begrenzte Ressourcen).
+  while (gActiveDevices.size() > 120) {
+    auto oldest = gActiveDevices.begin();
+    for (auto it2 = gActiveDevices.begin(); it2 != gActiveDevices.end(); ++it2) {
+      if ((int32_t)(it2->second.lastSeen - oldest->second.lastSeen) < 0) oldest = it2;
+    }
+    gActiveDevices.erase(oldest);
+    expiredCount++;
+  }
+
   // DEAKTIVIERT: Aggressives Cleanup bei >150 Geräten
   // Grund: Dieses Cleanup hat den 5-Minuten-Schutz für benannte Geräte überschrieben
   // Wenn zu viele Geräte: lieber Liste begrenzen statt Geräte löschen
@@ -14973,7 +14989,16 @@ void loop() {
   // Display-Update (alle 500ms für schnellere Erkennung — v1.3.0)
   static uint32_t lastDisplayUpdate = 0;
   if ((int32_t)(now - lastDisplayUpdate) >= 500) {
+    // STOPPUHR (16.12.26): macht das Display kriechen, sieht man hier.
+    uint32_t t0 = millis();
     updateDisplay();
+    uint32_t dt = millis() - t0;
+    static uint32_t lastTimingLog = 0;
+    if (millis() - lastTimingLog > 10000) {
+      lastTimingLog = millis();
+      addLogLine("[TIMING] update=" + String(dt) + "ms map=" + String(gActiveDevices.size()) +
+                 " heap=" + String(ESP.getFreeHeap()));
+    }
     lastDisplayUpdate = now;
   }
   
