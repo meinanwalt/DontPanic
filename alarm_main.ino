@@ -14171,18 +14171,22 @@ void updateDisplay(){
   {
     bool zombieMode = gGridForceZombie || (gGridScanSeen && (gGridCount == 0));
     static bool lastZombieMode = false;
-    if (zombieMode != lastZombieMode || needsFullRedraw) {
-      if (zombieMode != lastZombieMode) {
-        if (zombieMode) addLogLine("GRID: No Grid detected — Zombieland!");
-        else            addLogLine("GRID: wieder Grid da (" + String(gGridCount) + " Netze)");
-      }
+    bool changed = (zombieMode != lastZombieMode);
+    if (changed) {
       lastZombieMode = zombieMode;
-      if (!zombieMode) {
-        tft.fillRect(0, 155, 170, 165, bgColor);  // Bucht leeren
+      if (zombieMode) {
+        addLogLine("GRID: No Grid detected — Zombieland!");
       } else {
-        // Peter 16.12.: kein Schriftzug — der Walker erklaert sich selbst
-        tft.drawRGBBitmap((170 - ZOMBIE_W) / 2, 203, ZOMBIE_BMP, ZOMBIE_W, ZOMBIE_H);
+        addLogLine("GRID: wieder Grid da (" + String(gGridCount) + " Netze)");
+        tft.fillRect(0, 155, 170, 165, bgColor);  // Walker-Bucht NUR beim Verlassen leeren
       }
+    }
+    // Walker nur zeichnen wenn er da ist (EINTRITT oder nach Voll-Refresh) —
+    // niemals Balken ueber die Liste (Fehler 16.12.: fuhr bei jedem
+    // needsFullRedraw ein Rechteck in die Listenmitte).
+    if (zombieMode && (changed || needsFullRedraw)) {
+      // Peter 16.12.: kein Schriftzug — der Walker erklaert sich selbst
+      tft.drawRGBBitmap((170 - ZOMBIE_W) / 2, 203, ZOMBIE_BMP, ZOMBIE_W, ZOMBIE_H);
     }
   }
 
