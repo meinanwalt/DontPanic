@@ -14446,7 +14446,12 @@ void handleEspNowRing() {
           if (it != gActiveDevices.end()) {
             if (it->second.rssi >= rssi && (millis() - it->second.lastSeen) < 30000) take = false;
           }
-          if (take) upsertDevice(k, name, "BLE", rssi, /*alarmRelevant*/false);
+          // FIX 16.12.26 (Peters Sniffy-Entdeckung): Sniffys Roh-Liste kennt
+          // nur den GAP-Namen — leer wenn das Geraet nichts funkt. Leere Namen
+          // gruppierten sich zu ' (10)'-Zeilen. Kein Name = MAC uebernehmen,
+          // dann greift die GLEICHE Hersteller-Uebersetzung wie bei eigenen
+          // Funden (translateMacAddressIfNeeded).
+          if (take) upsertDevice(k, (name && *name) ? name : mac, "BLE", rssi, /*alarmRelevant*/false);
         }
       }
       line = nl ? nl + 1 : nullptr;
