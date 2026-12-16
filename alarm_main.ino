@@ -14610,6 +14610,7 @@ void setup() {
   // Start mit HIGH Mode für initiale Erfassung
   gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
   gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
+  gLastBleSeenMs = millis();  // Waechter-Uhr ab Boot (16.12.26: tote Starts abfangen)
   gScan->setActiveScan(BLE_ACTIVE_SCAN);
   gScan->setDuplicateFilter(!BLE_WANT_DUPES);
   gBleSnapMutex = xSemaphoreCreateMutex();
