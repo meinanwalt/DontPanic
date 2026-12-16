@@ -867,7 +867,13 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
     // nackte MAC = 'Unbekannt' (Wald-Regel: Zufalls-MACs verdienen keine
     // Identitaet, aber die Menge bleibt sichtbar).
     String groupName = allDevices[i].name;
-    if (groupName.length() == 17 && groupName.indexOf(':') >= 0) {
+    // VERSCHMELZUNG (16.12.26, Peters "wollen wir das gruppieren?"): alle
+    // anonymen Mengen in EINE Zeile 'Unbekannt (N)'. WechselMAC/RandomMAC
+    // waren drei Zeilen fuer dieselbe Aussage; die Details bleiben im Log.
+    bool isCrowd = (groupName.length() == 17 && groupName.indexOf(':') >= 0) ||
+                   groupName.startsWith("WechselMAC") || groupName.startsWith("RandomMAC") ||
+                   groupName.startsWith("Unbekannt");
+    if (isCrowd) {
       nameKey = "unbekannt";
       groupName = "Unbekannt";
     }
