@@ -13363,7 +13363,7 @@ uint16_t getBgColor(){
 }
 
 // Kürze Gerätenamen für Display
-static String truncateDeviceName(const String& name, int maxLen = 27) {
+static String truncateDeviceName(const String& name, int maxLen = 24) {  // 24 = echte Displaybreite (16.12.26)
   String result = name;
   
   // Schnelle Prüfe ob es eine MAC-Adresse enthält (Format: XX:XX:XX:XX:XX:XX = 17 Zeichen)
@@ -13420,22 +13420,30 @@ static String truncateDeviceName(const String& name, int maxLen = 27) {
       String prefix = result.substring(0, macIndex);
       prefix.trim();
 
-      // Wenn Prefix leer oder zu lang: nur MAC anzeigen
+      // 16.12.26 (Peters "seltsam gekuerzt"): der NAME ist die Identitaet,
+      // die MAC wird sauber an der Oktett-Grenze gekuerzt ("Samsung
+      // 70:b1:3d:8f:59") — kein haengender Doppelpunkt, kein Fragment.
       if (prefix.length() == 0) {
         result = mac;
+      } else if ((int)prefix.length() + 1 + 17 <= maxLen) {
+        result = prefix + " " + mac;
       } else {
-        int prefixMax = maxLen - 1 - mac.length(); // 1 für Leerzeichen
-        if (prefixMax <= 0) {
-          result = mac;
-        } else if (prefix.length() <= prefixMax) {
-          result = prefix + " " + mac;
-        } else {
-          // Prefix mit Punkt abkürzen, MAC bleibt komplett
-          int cut = prefixMax;
-          if (cut < 2) {
+        // MAC in ganzen Oktetten kuerzen (5, 4, 3 Oktette)
+        bool placed = false;
+        for (int oct = 5; oct >= 3 && !placed; oct--) {
+          int macLen = oct * 3 - 1;  // "70:b1:3d:8f:59" = 14
+          if ((int)prefix.length() + 1 + macLen <= maxLen) {
+            result = prefix + " " + mac.substring(0, macLen);
+            placed = true;
+          }
+        }
+        if (!placed) {
+          // Notfall: altes Verhalten (Name kuerzen, MAC ganz)
+          int prefixMax = maxLen - 1 - mac.length();
+          if (prefixMax <= 2) {
             result = mac;
           } else {
-            result = prefix.substring(0, cut - 1) + ". " + mac;
+            result = prefix.substring(0, prefixMax - 1) + ". " + mac;
           }
         }
       }
@@ -13989,7 +13997,7 @@ void updateDisplay(){
         String originalName = devices[i].name;
         if (originalName.c_str() == nullptr) originalName = String("");  // nie ohne Puffer
         String deviceName = translateMacAddressIfNeeded(devices[i].name);
-        String displayName = truncateDeviceName(deviceName, 27);
+        String displayName = truncateDeviceName(deviceName, 24);
         
         // AirTags gruppieren: zeige Anzahl als "AirTag xN"
         if ((displayName == "AirTag" || deviceName == "AirTag") && devices[i].count > 1) {
@@ -14102,7 +14110,7 @@ void updateDisplay(){
           String originalName = devices[i].name;
         if (originalName.c_str() == nullptr) originalName = String("");  // nie ohne Puffer
           String deviceName = translateMacAddressIfNeeded(devices[i].name);
-          String displayName = truncateDeviceName(deviceName, 27);
+          String displayName = truncateDeviceName(deviceName, 24);
           
           // AirTags gruppieren: zeige Anzahl als "AirTag xN"
           if ((displayName == "AirTag" || deviceName == "AirTag") && devices[i].count > 1) {
