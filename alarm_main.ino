@@ -117,6 +117,7 @@ static bool gGridForceZombie = false;  // USB 'zombie' = Walker-Test ohne WLAN-A
 
 #include "sos_payloads.h"  // NOTFALL-MODUS: Apple Pop-up Payloads
 #include "zombie_bitmap.h"  // NO GRID: PvZ-Walker (Peters Idee 16.12.26)
+#include <esp_task_wdt.h>   // Lebensversicherung gegen Einfrierer (16.12.26)
 
 struct CapRec {
   uint32_t t;
@@ -14495,6 +14496,16 @@ void handleEspNowRing() {
 
 void setup() {
   Serial.begin(115200);
+  // LEBENSVERSICHERUNG (Peters Einfrierer 16.12.26): haengt die loop(), gibt
+  // es nach 30s einen sauberen Neustart statt eines erstarrten Schirms.
+  {
+    esp_task_wdt_config_t wdtCfg = {};
+    wdtCfg.timeout_ms = 30000;
+    wdtCfg.idle_core_mask = 0;
+    wdtCfg.trigger_panic = true;
+    esp_task_wdt_init(&wdtCfg);
+    esp_task_wdt_add(NULL);  // loopTask mitschreiben lassen
+  }
   delay(100);
 
   // BOOT-Ignore-Fenster initialisieren (siehe Kommentar oben)
@@ -14832,6 +14843,7 @@ void loop() {
   handleRadarToggleButton();
   handleCapture();       // Capture-Ende erkennen (CAPEND + 2x piep)
   sosTick();             // NOTFALL-MODUS: rotiert die HILFE-Pop-ups
+  esp_task_wdt_reset();  // Lebensversicherung: loop() lebt (16.12.26)
   handleEspNowRing();    // v1.7: Sniffy-Empfang verschlucken (feste Puffer)
 
   // BLE-SCAN-WAECHTER (Peters Bericht 16.12.26): der Scan kann still-
@@ -14840,7 +14852,10 @@ void loop() {
   // WiFi-Zeilen stehen. Wenn seit 120s kein BLE-Paket kam, ist der Scan
   // tot (Radio lebt ja, wie die WLAN-Scans zeigen): neu starten wie
   // beim Moduswechsel. Anti-Flut: Takt wird beim Eingreifen zurueckgesetzt.
-  if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000) {
+  // RADIO-REGEL: nicht ins Radio greifen waehrend ein WLAN-Scan laeuft
+  // (Einfrierer 16.12.26 — das war gegen unsere eigene Regel).
+  if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000 &&
+      WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
     gLastBleSeenMs = millis();
     addLogLine("BLE-WATCHDOG: kein BLE seit 120s — Scan neu gestartet");
     gScan->stop();
