@@ -12330,6 +12330,7 @@ void maybeStartWifiScan(){
 // die Meldung). Zombieland: Leere wo Leere unmoeglich sein sollte.
 static int gGridCount = 0;
 static bool gGridScanSeen = false;
+static int gGridEmptyStreak = 0;  // Peter 16.12.: erst 2 leere Durchlaeufe = Zombie
 
 static bool isMobileHotspotSsid(const char* s) {
   if (!s || !*s) return false;
@@ -12409,10 +12410,14 @@ void handleWifiScanResults(){
   // Scan abgeschlossen - jetzt verarbeiten
   if(n == 0) { 
     addLogLine("WiFi Scan: 0 Netze gefunden");
-    // GRID (16.12.): echte Leere ist DER Zombieland-Fall! Zustand setzen,
-    // nicht nur bei gefuellten Scans (vorher genau verkehrt).
-    gGridCount = 0;
-    gGridScanSeen = true;
+    // GRID (16.12.): echte Leere ist DER Zombieland-Fall — ABER erst wenn
+    // ZWEI Durchlaeufe hintereinander leer sind (Peter). Ein Zwischen-Zwicken
+    // (BLE/WiFi-Gezerre liefert manchmal 0 statt Fehler) zaehlt nicht.
+    gGridEmptyStreak++;
+    if (gGridEmptyStreak >= 2) {
+      gGridCount = 0;
+      gGridScanSeen = true;
+    }
     WiFi.scanDelete(); 
     return; 
   }
@@ -12435,6 +12440,7 @@ void handleWifiScanResults(){
   // Bytes = kein echter Verlust), MAC wird aus rohen Bytes formatiert
   // (toUpperMac entfaellt in dieser Schleife).
   gGridCount = 0;          // GRID: pro Scan neu zaehlen
+  gGridEmptyStreak = 0;    // gefuellter Scan = Leere-Zaehler weg
   gGridScanSeen = true;
   char bssidBuf[18];
   char ssidBuf[33];
