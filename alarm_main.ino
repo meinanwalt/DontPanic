@@ -999,6 +999,7 @@ static void addLogLine(const String& s){ Serial.println(s); }
 
 // ================== BLE ===========================
 NimBLEScan* gScan=nullptr;
+static volatile uint32_t gLastBleSeenMs = 0;  // BLE-Scan-Waechter (16.12.26)
 
 // ---- Race-freie BLE-Snapshot-Kette ----
 // getResults() liefert flache Pointer in NimBLE-internen Speicher, den der BLE-Task
@@ -1012,6 +1013,7 @@ static uint8_t gBleSnapCount = 0;  // belegte Plätze (size() ist immer 32!)
 class BleSnapCallbacks : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice* dev) override {
     if (!dev || !gBleSnapMutex) return;
+    gLastBleSeenMs = millis();  // Scan lebt (Waechter 16.12.26)
     if (xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
       // Cap 32 + reserve: kein Realloc-Doubling mehr (PANIC 13.12.26) und der
       // Copy-Burst halbiert (PANIC 15.12.26: [NEWFAIL] size=39 free=19KB —
@@ -14824,6 +14826,21 @@ void loop() {
   handleCapture();       // Capture-Ende erkennen (CAPEND + 2x piep)
   sosTick();             // NOTFALL-MODUS: rotiert die HILFE-Pop-ups
   handleEspNowRing();    // v1.7: Sniffy-Empfang verschlucken (feste Puffer)
+
+  // BLE-SCAN-WAECHTER (Peters Bericht 16.12.26): der Scan kann still-
+  // schweigend sterben (Log: 'STATS: Total BLE: 0' bei laufendem WLAN) —
+  // die Liste duennt sich dann Eintrag fuer Eintrag aus, bis nur noch die
+  // WiFi-Zeilen stehen. Wenn seit 120s kein BLE-Paket kam, ist der Scan
+  // tot (Radio lebt ja, wie die WLAN-Scans zeigen): neu starten wie
+  // beim Moduswechsel. Anti-Flut: Takt wird beim Eingreifen zurueckgesetzt.
+  if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000) {
+    gLastBleSeenMs = millis();
+    addLogLine("BLE-WATCHDOG: kein BLE seit 120s — Scan neu gestartet");
+    gScan->stop();
+    gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
+    gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
+    gScan->start(0, false);
+  }
   handleCaptureDump();   // USB dump: gibt Capture-Puffer aus
 
   // LD1020 Sensor immer prüfen (auch in LEARN, dort aber ohne Alarm-Trigger).
