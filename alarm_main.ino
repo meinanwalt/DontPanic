@@ -12409,6 +12409,10 @@ void handleWifiScanResults(){
   // Scan abgeschlossen - jetzt verarbeiten
   if(n == 0) { 
     addLogLine("WiFi Scan: 0 Netze gefunden");
+    // GRID (16.12.): echte Leere ist DER Zombieland-Fall! Zustand setzen,
+    // nicht nur bei gefuellten Scans (vorher genau verkehrt).
+    gGridCount = 0;
+    gGridScanSeen = true;
     WiFi.scanDelete(); 
     return; 
   }
