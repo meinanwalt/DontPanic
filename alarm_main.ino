@@ -1017,6 +1017,7 @@ static void addLogLine(const String& s){ Serial.println(s); }
 // ================== BLE ===========================
 NimBLEScan* gScan=nullptr;
 static volatile uint32_t gLastBleSeenMs = 0;  // BLE-Scan-Waechter (16.12.26)
+static uint32_t gLastDataMs = 0;  // Stoppuhr: Datenpfad-Anteil (16.12.26)
 
 // ---- Race-freie BLE-Snapshot-Kette ----
 // getResults() liefert flache Pointer in NimBLE-internen Speicher, den der BLE-Task
@@ -13904,14 +13905,28 @@ void updateDisplay(){
   if (maxRows < 1) maxRows = 1;
   if (maxRows > 27) maxRows = 27;
 
-  DeviceEntry devices[27];
+  static DeviceEntry devices[27];  // statisch: Bremse braucht den Bestand (16.12.26)
   int deviceCount = 0;
   // VOLLE Liste holen (bis 27) — die HOEHE entscheidet spaeter, wieviele
   // Zeilen sichtbar sind. FRUEHER wurde hier schon auf 11px-Basis gekappt,
   // wodurch die Zeilenreduktion (11->10->9) nie ausloesen KONNTE: die
   // Schalt-Bedingung 'deviceCount*11 > avail' war nach dem Kappen unerreichbar.
   // (Peters Bug-Report: 3-zeiliger Alarmkopf kappte die Liste 'unnötig'.)
-  getNearestBleDevices(devices, 27, &deviceCount);
+  {
+    // BREMSE (16.12.26): die Neuberechnung zerstueckelt den Speicher
+    // (maxblock 28K->17K in 90s) und frisst 70ms pro Lauf. Sie laeuft ab
+    // jetzt 1x/s — gemalt wird weiter alle 500ms (mit den letzten Daten),
+    // das Zucken bleibt, das Zappeln halbiert sich.
+    static uint32_t lastDataBuild = 0;
+    static int cachedCount = 0;
+    if ((int32_t)(now - lastDataBuild) >= 1000 || cachedCount == 0) {
+      uint32_t tD = millis();
+      getNearestBleDevices(devices, 27, &cachedCount);
+      gLastDataMs = millis() - tD;
+      lastDataBuild = now;
+    }
+    deviceCount = cachedCount;
+  }
   
   // Debug: Logge Geräte-Anzahl je nach Modus (für Vergleich)
   static uint32_t lastModeCountLog = 0;
@@ -15004,8 +15019,9 @@ void loop() {
     static uint32_t lastTimingLog = 0;
     if (millis() - lastTimingLog > 10000) {
       lastTimingLog = millis();
-      addLogLine("[TIMING] update=" + String(dt) + "ms map=" + String(gActiveDevices.size()) +
-                 " heap=" + String(ESP.getFreeHeap()));
+      addLogLine("[TIMING] update=" + String(dt) + "ms data=" + String(gLastDataMs) + "ms map=" +
+                 String(gActiveDevices.size()) + " heap=" + String(ESP.getFreeHeap()) +
+                 " maxblock=" + String(ESP.getMaxAllocHeap()));
     }
     lastDisplayUpdate = now;
   }
