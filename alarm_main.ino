@@ -844,10 +844,21 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
     if(isMacBefore) macAddressesBeforeGrouping++;
     
     String nameKey = normLabelKey(allDevices[i].name);
-    
+
+    // ORDNUNG (Peters Regel 16.12.26): anonyme Mengen bekommen Namen ohne
+    // Einzelidentitaet, damit sie sich zu EINER Zeile gruppieren. Eine
+    // nackte MAC = 'Unbekannt' (Wald-Regel: Zufalls-MACs verdienen keine
+    // Identitaet, aber die Menge bleibt sichtbar).
+    String groupName = allDevices[i].name;
+    if (groupName.length() == 17 && groupName.indexOf(':') >= 0) {
+      nameKey = "unbekannt";
+      groupName = "Unbekannt";
+    }
+
     if(groupedDevices.find(nameKey) == groupedDevices.end()){
       // Erster Eintrag mit diesem Namen - übernehme ihn (stärkste RSSI da bereits sortiert)
       groupedDevices[nameKey] = allDevices[i];
+      groupedDevices[nameKey].name = groupName;
       groupedDevices[nameKey].count = 1;
       
       bool isMacAfter = (groupedDevices[nameKey].name.length() == 17 && groupedDevices[nameKey].name.indexOf(':') >= 0);
@@ -875,7 +886,12 @@ static void getNearestBleDevices(DeviceEntry* out, int maxCount, int* foundCount
   }
   
   // Sortiere nochmal nach RSSI (da wir nach Gruppierung neu sortieren müssen)
+  // ORDNUNG (Peters Regel 16.12.26): Namentliche Zeilen zuerst (nach RSSI),
+  // die anonymen Mengen ganz unten in fester Reihenfolge.
   std::sort(uniqueDevices.begin(), uniqueDevices.end(), [](const DeviceEntry& a, const DeviceEntry& b){
+    int ra = (a.name == "WechselMAC") ? 1 : (a.name == "RandomMAC") ? 2 : (a.name == "Unbekannt") ? 3 : 0;
+    int rb = (b.name == "WechselMAC") ? 1 : (b.name == "RandomMAC") ? 2 : (b.name == "Unbekannt") ? 3 : 0;
+    if (ra != rb) return ra < rb;
     return a.rssi > b.rssi;  // Höherer RSSI = näher
   });
   
@@ -14439,9 +14455,14 @@ void handleEspNowRing() {
         char* p2 = p1 ? strchr(p1 + 1, '|') : nullptr;
         if (p1 && p2) {
           *p1 = 0; *p2 = 0;
-          const char* mac = line + 3;
+          const char* macRaw = line + 3;
           int rssi = atoi(p1 + 1);
           const char* name = p2 + 1;
+          // ORDNUNG (Peters Regel 16.12.26): Sniffy schickt MACs klein —
+          // normalisieren, sonst gibt es jedes Gerät doppelt (klein/gross)
+          // und die Zeilen mischen sich.
+          String macU = toUpperMac(String(macRaw));
+          const char* mac = macU.c_str();
           char key[24];
           snprintf(key, sizeof(key), "BLE:%s", mac);
           // "Staerkerer gewinnt" (v1): nur uebernehmen wenn besser oder alt
