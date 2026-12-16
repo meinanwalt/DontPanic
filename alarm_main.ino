@@ -1124,11 +1124,16 @@ static bool lookupCompany(uint16_t cid, String &nameOut, String &displayOut, boo
 // 0b11 = Static Random (bleibt stabil), 0b00 = Non-Resolvable (bleibt)
 // Eine WechselMAC verrät: Consumer-Gerät mit Privatsphäre-Modus.
 static String randomMacLabel(const String& mac) {
+  // 16.12.26 (Peters Wunsch: 'eine Klammer dahinter'): die MAC FLIEGT aus
+  // dem Label, damit sich WechselMACs gruppieren wie alle anderen Zeilen
+  // ('WechselMAC (12)'). Vorher steckte die MAC im Namen = jede Drehung
+  // ein eigener Name = keine Gruppierung. Sniffys Strassen-Verkehr
+  // (rotierende Handys) machte das sichtbar.
   if (mac.length() >= 2) {
     uint8_t b = (uint8_t)strtol(mac.substring(0, 2).c_str(), nullptr, 16);
-    if (((b >> 6) & 0x03) == 0x01) return "WechselMAC " + mac;
+    if (((b >> 6) & 0x03) == 0x01) return "WechselMAC";
   }
-  return "RandomMAC " + mac;
+  return "RandomMAC";
 }
 
 // ---- Starke Indiz-Hersteller (Base-Rate-Logik, Peters Einsicht) ----
