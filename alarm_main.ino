@@ -14198,7 +14198,13 @@ void updateDisplay(){
   // leeren Bucht (halbe Displaybreite). Volle Liste = kein Wort — die Stille
   // ist die Meldung. Mobile Hotspots zaehlen nicht als Grid.
   {
-    bool zombieMode = gGridForceZombie || (gGridScanSeen && (gGridCount == 0));
+    // HARTER 16.12.26 (Peters Walker-Fehlalarm): Zombieland heisst WLAN tot
+    // UND BLE tot. Solange das Radio noch etwas hoert (BLE < 120s), sind
+    // leere WiFi-Scans nur Rauschen (2710 Zwischen-Zwicken im Log!). Der
+    // Walker kann in der Stadt so gar nicht mehr falsch auftauchen.
+    bool bleAlive = (gLastBleSeenMs != 0) && ((millis() - gLastBleSeenMs) < 120000);
+    bool zombieMode = gGridForceZombie ||
+                      (gGridScanSeen && (gGridCount == 0) && (gGridEmptyStreak >= 2) && !bleAlive);
     static bool lastZombieMode = false;
     bool changed = (zombieMode != lastZombieMode);
     if (changed) {
