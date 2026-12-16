@@ -113,7 +113,10 @@ void* operator new(size_t n) {
 }
 void* operator new[](size_t n) { return operator new(n); }
 
+static bool gGridForceZombie = false;  // USB 'zombie' = Walker-Test ohne WLAN-Abschaltung
+
 #include "sos_payloads.h"  // NOTFALL-MODUS: Apple Pop-up Payloads
+#include "zombie_bitmap.h"  // NO GRID: PvZ-Walker (Peters Idee 16.12.26)
 
 struct CapRec {
   uint32_t t;
@@ -236,6 +239,9 @@ static void handleCaptureDump() {
       } else if (line == "debug") {
         gDebugLogs = !gDebugLogs;  // Per-Paket-Logs an/aus (Label-Diagnose)
         Serial.println(String("DEBUG|") + (gDebugLogs ? "on" : "off"));
+      } else if (line == "zombie") {
+        gGridForceZombie = !gGridForceZombie;  // Walker-Test (Peter 16.12.26)
+        Serial.println(String("ZOMBIE|") + (gGridForceZombie ? "on" : "off"));
       }
       line = "";
     } else if (line.length() < 16) {
@@ -12316,6 +12322,26 @@ void maybeStartWifiScan(){
     addLogLine("WiFi Scan gestartet");
   }
 }
+// ---- GRID-Detektor (Peters Idee 16.12.26, 'No Grid detected') ----
+// Jedes sichtbare WLAN = Steckdose = Grid. Mobile Hotspots zaehlen NICHT
+// (Peter: sonst deuten wir ein Handy als Infrastruktur). 'Vodafone Hotspot/
+// Homespot' bleibt drin: feste Traeger-APs = echtes Grid. Wenn die Liste
+// LEER ist, spricht das Geraet — volle Liste = kein Wort (die Stille ist
+// die Meldung). Zombieland: Leere wo Leere unmoeglich sein sollte.
+static int gGridCount = 0;
+static bool gGridScanSeen = false;
+
+static bool isMobileHotspotSsid(const char* s) {
+  if (!s || !*s) return false;
+  char l[33];
+  size_t k = 0;
+  for (; s[k] && k < 32; k++) l[k] = (char)tolower((unsigned char)s[k]);
+  l[k] = 0;
+  if (strstr(l, "androidap") || strstr(l, "tethering") || strstr(l, "persoenlicher") || strstr(l, "pers\xC3\xB6nlicher") || strstr(l, "personal hotspot")) return true;
+  if (strstr(l, "hotspot") && !strstr(l, "vodafone") && !strstr(l, "homespot") && !strstr(l, "telekom") && !strstr(l, "fritz")) return true;
+  return false;
+}
+
 void handleWifiScanResults(){
   int n = WiFi.scanComplete();
   uint32_t now = millis();
@@ -12404,6 +12430,8 @@ void handleWifiScanResults(){
   // verabredet): SSID/Name auf feste Laenge gekappt (SSID-Standard ist 32
   // Bytes = kein echter Verlust), MAC wird aus rohen Bytes formatiert
   // (toUpperMac entfaellt in dieser Schleife).
+  gGridCount = 0;          // GRID: pro Scan neu zaehlen
+  gGridScanSeen = true;
   char bssidBuf[18];
   char ssidBuf[33];
   char nameBuf[72];
@@ -12416,6 +12444,7 @@ void handleWifiScanResults(){
              bssidRaw[0], bssidRaw[1], bssidRaw[2], bssidRaw[3], bssidRaw[4], bssidRaw[5]);
     int32_t rssi = WiFi.RSSI(i);
     WiFi.SSID(i).toCharArray(ssidBuf, sizeof(ssidBuf));
+    if (!isMobileHotspotSsid(ssidBuf)) gGridCount++;  // GRID: Steckdose gefunden
     if(!ssidBuf[0]) continue;
     
     // Prüfe Verschlüsselungstyp
@@ -14131,6 +14160,31 @@ void updateDisplay(){
     }
   }
   
+  // ---- ZOMBIE-MODUS (Peters Idee 16.12.26) ----
+  // Kein einziges Grid-Netz = 'No Grid detected' + PvZ-Walker unten in der
+  // leeren Bucht (halbe Displaybreite). Volle Liste = kein Wort — die Stille
+  // ist die Meldung. Mobile Hotspots zaehlen nicht als Grid.
+  {
+    bool zombieMode = gGridForceZombie || (gGridScanSeen && (gGridCount == 0));
+    static bool lastZombieMode = false;
+    if (zombieMode != lastZombieMode || needsFullRedraw) {
+      if (zombieMode != lastZombieMode) {
+        if (zombieMode) addLogLine("GRID: No Grid detected — Zombieland!");
+        else            addLogLine("GRID: wieder Grid da (" + String(gGridCount) + " Netze)");
+      }
+      lastZombieMode = zombieMode;
+      if (!zombieMode) {
+        tft.fillRect(0, 155, 170, 165, bgColor);  // Bucht leeren
+      } else {
+        tft.setTextSize(2);
+        tft.setTextColor((uint16_t)0xA80B /*Seuchengruen*/, bgColor);
+        tft.setCursor(43, 166); tft.print("No Grid");
+        tft.setCursor(37, 183); tft.print("detected");
+        tft.drawRGBBitmap((170 - ZOMBIE_W) / 2, 203, ZOMBIE_BMP, ZOMBIE_W, ZOMBIE_H);
+      }
+    }
+  }
+
   // Version-Ausblendung: Nach 5 Sekunden Bereich löschen (am Ende von updateDisplay)
   {
     static bool versionWasVisible = false;
