@@ -14176,10 +14176,7 @@ void updateDisplay(){
       if (!zombieMode) {
         tft.fillRect(0, 155, 170, 165, bgColor);  // Bucht leeren
       } else {
-        tft.setTextSize(2);
-        tft.setTextColor((uint16_t)0xA80B /*Seuchengruen*/, bgColor);
-        tft.setCursor(43, 166); tft.print("No Grid");
-        tft.setCursor(37, 183); tft.print("detected");
+        // Peter 16.12.: kein Schriftzug — der Walker erklaert sich selbst
         tft.drawRGBBitmap((170 - ZOMBIE_W) / 2, 203, ZOMBIE_BMP, ZOMBIE_W, ZOMBIE_H);
       }
     }
