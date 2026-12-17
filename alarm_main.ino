@@ -1024,6 +1024,7 @@ static void addLogLine(const String& s){ Serial.println(s); }
 NimBLEScan* gScan=nullptr;
 static volatile uint32_t gLastBleSeenMs = 0;  // BLE-Scan-Waechter (16.12.26)
 static uint32_t gLastDataMs = 0;  // Stoppuhr: Datenpfad-Anteil (16.12.26)
+static uint8_t gBleWatchdogStage = 0;  // 0=Neustart versucht, 1=Reboot steht an
 
 // ---- Race-freie BLE-Snapshot-Kette ----
 // getResults() liefert flache Pointer in NimBLE-internen Speicher, den der BLE-Task
@@ -1038,6 +1039,7 @@ class BleSnapCallbacks : public NimBLEScanCallbacks {
   void onResult(const NimBLEAdvertisedDevice* dev) override {
     if (!dev || !gBleSnapMutex) return;
     gLastBleSeenMs = millis();  // Scan lebt (Waechter 16.12.26)
+    gBleWatchdogStage = 0;
     if (xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
       // Cap 32 + reserve: kein Realloc-Doubling mehr (PANIC 13.12.26) und der
       // Copy-Burst halbiert (PANIC 15.12.26: [NEWFAIL] size=39 free=19KB —
@@ -14902,11 +14904,22 @@ void loop() {
   if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000 &&
       WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
     gLastBleSeenMs = millis();
-    addLogLine("BLE-WATCHDOG: kein BLE seit 120s — Scan neu gestartet");
-    gScan->stop();
-    gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
-    gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
-    gScan->start(0, false);
+    if (gBleWatchdogStage == 0) {
+      // Stufe 1: Scan-Neustart (billig, hilft bei leichten Ausfaellen)
+      gBleWatchdogStage = 1;
+      addLogLine("BLE-WATCHDOG: kein BLE seit 120s — Scan neu gestartet");
+      gScan->stop();
+      gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
+      gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
+      gScan->start(0, false);
+    } else {
+      // Stufe 2 (16.12.26): der Neustart weckt ihn nicht (Peters 'Liste
+      // schlaeft ein'). Ein kontrollierter Reboot heilt es IMMER (jedes
+      // manuelle Flashen bewies es). Abstriche-Regel: dokumentiert.
+      addLogLine("BLE-WACHHUND: Scan bleibt tot nach Neustart — kontrollierter Reboot");
+      delay(300);
+      esp_restart();
+    }
   }
   handleCaptureDump();   // USB dump: gibt Capture-Puffer aus
 
