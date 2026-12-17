@@ -5207,7 +5207,7 @@ static int expandWrappedLabels(DeviceEntry* devs, int n, int maxOut) {
   for (int i = 0; i < n && o < maxOut; i++) {
     String translated = translateMacAddressIfNeeded(devs[i].name);
     int macStart = -1;
-    if (translated.length() > 25) {
+    if (translated.length() > 24) {  // >24 = das Malen kuerzt ab 25 (Ab-um-eins 17.12.26)
       for (int p = 0; p + 17 <= (int)translated.length(); p++) {
         char c0 = translated.charAt(p);
         char c2 = (p + 2 < (int)translated.length()) ? translated.charAt(p + 2) : 0;
