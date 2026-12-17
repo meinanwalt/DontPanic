@@ -2919,6 +2919,22 @@ static QueueHandle_t gGattQueue = NULL;
 static const int GATT_QUEUE_SIZE = 5;  // Max. 5 Anfragen in der Queue
 
 // ---- Kombinierte BLE Label Extraction: OUI + UUID + GAP-Name ----
+static String specialDeviceLabel(const String& gapName) {
+  if (gapName.indexOf("DS80QY") >= 0) {
+    return "LG Soundbar DS80Q";
+  }
+  if (gapName.indexOf("LG_Speaker") >= 0) {
+    return "LG Soundbar";
+  }
+  if (gapName.indexOf("LE_WF-1000XM4") >= 0 || gapName.indexOf("LE_WF_1000XM4") >= 0) {
+    return "Sony WF 1000XM4";  // Peters Uebersetzung 15.12.26 (echte GAP: LE_WF-1000XM4)
+  }
+  if (gapName.indexOf("LE_BWHP") >= 0) {
+    return "B&W Headphones";  // Bowers & Wilkins Kopfhoerer (Peters Name 14.12.26)
+  }
+  return "";
+}
+
 static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, bool &isSuppressedOut){
   // getName()/toString() können temporäre std::string zurückgeben → erst zwischenspeichern
   std::string gapStd = adv->getName();
@@ -2965,21 +2981,17 @@ static String bestBleLabel(const NimBLEAdvertisedDevice* adv, bool &isAppleOut, 
   }
   
   // ─── SPEZIAL-GERÄTE MAPPING ───
-  // Bekannte Geräte die umbenannt werden sollen
-  if (gapName.indexOf("DS80QY") >= 0) {
-    return "LG Soundbar DS80Q";
-  }
-  if (gapName.indexOf("LG_Speaker") >= 0) {
-    return "LG Soundbar";
-  }
-  if (gapName.indexOf("LE_WF-1000XM4") >= 0 || gapName.indexOf("LE_WF_1000XM4") >= 0) {
-    return "Sony WF 1000XM4";  // Peters Uebersetzung 15.12.26 (echte GAP: LE_WF-1000XM4)
-  }
-  if (gapName.indexOf("LE_BWHP") >= 0) {
-    return "B&W Headphones";  // Bowers & Wilkins Kopfhoerer (Peters Name 14.12.26)
+  {
+    String special = specialDeviceLabel(gapName);
+    if (special.length() > 0) return special;
   }
   // ─── ENDE SPEZIAL-GERÄTE ───
   
+// SPEZIAL-GERÄTE (17.12.26: aus bestBleLabel ausgegliedert): kryptische
+// GAP-Namen auf Klarnamen. EIGENE Funktion, damit sie auch der ESP-NOW-Merge
+// beim Eingang aufrufen kann — sonst ueberschreibt jedes Sniffy-Paket den
+// Klarnamen wieder mit dem Rohnamen (Peter: 'LE_BWHP steht da').
+
   // ─── JABRA SPEZIAL-ERKENNUNG ───
   // Jabra sendet oft keinen Namen wenn schon verbunden — aber OUI 0x00A8 verrät es
   if (ouiManufacturer.indexOf("Jabra") >= 0 || companyFromManuData.indexOf("Jabra") >= 0) {
@@ -6240,6 +6252,10 @@ void handleEspNowRing() {
               String manu = lookupMacOui(mu);
               lbl = manu.length() ? (manu + " " + mu) : mu;
             }
+            // Kryptische GAP-Namen ebenfalls uebersetzen (17.12.26): sonst
+            // ueberschreibt jedes Paket den Klarnamen mit 'LE_BWHP' & co.
+            String sp = specialDeviceLabel(lbl);
+            if (sp.length() > 0) lbl = sp;
             upsertDevice(k, lbl, "BLE", rssi, /*alarmRelevant*/false);
           }
         }
