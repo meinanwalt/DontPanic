@@ -14901,8 +14901,11 @@ void loop() {
   // beim Moduswechsel. Anti-Flut: Takt wird beim Eingreifen zurueckgesetzt.
   // RADIO-REGEL: nicht ins Radio greifen waehrend ein WLAN-Scan laeuft
   // (Einfrierer 16.12.26 — das war gegen unsere eigene Regel).
+  // ZOMBIELAND-AUSNAHME (16.12.26): ist auch WLAN still (gGridCount == 0),
+  // ist die Funkstille ECHT — dann ist das Radio nicht kaputt, sondern die
+  // Welt leer. Kein Eingriff, kein Reboot: der Walker regiert dort.
   if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000 &&
-      WiFi.scanComplete() != WIFI_SCAN_RUNNING) {
+      WiFi.scanComplete() != WIFI_SCAN_RUNNING && gGridCount > 0) {
     gLastBleSeenMs = millis();
     if (gBleWatchdogStage == 0) {
       // Stufe 1: Scan-Neustart (billig, hilft bei leichten Ausfaellen)
