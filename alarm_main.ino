@@ -5000,7 +5000,7 @@ uint16_t getBgColor(){
 }
 
 // Kürze Gerätenamen für Display
-static String truncateDeviceName(const String& name, int maxLen = 24) {  // 24 = echte Displaybreite (16.12.26)
+static String truncateDeviceName(const String& name, int maxLen = 27) {  // 27 = echte Pixelbreite (Peters Rechnung 17.12.26)
   String result = name;
   if (result.startsWith("\x02")) result = result.substring(1);  // Umbruch-Merkmal (17.12.26)
   
@@ -5207,7 +5207,7 @@ static int expandWrappedLabels(DeviceEntry* devs, int n, int maxOut) {
   for (int i = 0; i < n && o < maxOut; i++) {
     String translated = translateMacAddressIfNeeded(devs[i].name);
     int macStart = -1;
-    if (translated.length() > 24) {  // >24 = das Malen kuerzt ab 25 (Ab-um-eins 17.12.26)
+    if (translated.length() > 27) {  // >27 = erst dann zwei Zeilen (17.12.26)
       for (int p = 0; p + 17 <= (int)translated.length(); p++) {
         char c0 = translated.charAt(p);
         char c2 = (p + 2 < (int)translated.length()) ? translated.charAt(p + 2) : 0;
@@ -5713,7 +5713,7 @@ void updateDisplay(){
         String originalName = devices[i].name;
         if (originalName.c_str() == nullptr) originalName = String("");  // nie ohne Puffer
         String deviceName = translateMacAddressIfNeeded(devices[i].name);
-        String displayName = truncateDeviceName(deviceName, 24);
+        String displayName = truncateDeviceName(deviceName, 27);
         
         // AirTags gruppieren: zeige Anzahl als "AirTag xN"
         if ((displayName == "AirTag" || deviceName == "AirTag") && devices[i].count > 1) {
@@ -5826,7 +5826,7 @@ void updateDisplay(){
           String originalName = devices[i].name;
         if (originalName.c_str() == nullptr) originalName = String("");  // nie ohne Puffer
           String deviceName = translateMacAddressIfNeeded(devices[i].name);
-          String displayName = truncateDeviceName(deviceName, 24);
+          String displayName = truncateDeviceName(deviceName, 27);
           
           // AirTags gruppieren: zeige Anzahl als "AirTag xN"
           if ((displayName == "AirTag" || deviceName == "AirTag") && devices[i].count > 1) {
