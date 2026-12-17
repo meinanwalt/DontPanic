@@ -5002,6 +5002,7 @@ uint16_t getBgColor(){
 // Kürze Gerätenamen für Display
 static String truncateDeviceName(const String& name, int maxLen = 24) {  // 24 = echte Displaybreite (16.12.26)
   String result = name;
+  if (result.startsWith("\x02")) result = result.substring(1);  // Umbruch-Merkmal (17.12.26)
   
   // Schnelle Prüfe ob es eine MAC-Adresse enthält (Format: XX:XX:XX:XX:XX:XX = 17 Zeichen)
   // Einfache Prüfung: Länge 17 und enthält Doppelpunkte
@@ -5227,13 +5228,16 @@ static int expandWrappedLabels(DeviceEntry* devs, int n, int maxOut) {
       String suffix = translated.substring(macStart + 17); suffix.trim();
       String lineA = prefix;
       if (suffix.length()) lineA = lineA.length() ? (lineA + " " + suffix) : suffix;
-      if (lineA.length() == 0) lineA = mac + " ";
+      bool fallbackOnly = (lineA.length() == 0);
+      if (fallbackOnly) lineA = mac;
       DeviceEntry a = devs[i];
       a.name = lineA;
       tmp[o++] = a;
-      if (o < maxOut && lineA != (mac + " ")) {
+      if (o < maxOut && !fallbackOnly) {
         DeviceEntry b = devs[i];
-        b.name = mac + " ";  // Merkmal: laenge 18, translate laesst sie in Ruhe
+        // Merkmal \x02 VORN: ueberlebt trim() in translateMacAddressIfNeeded
+        // (laenge 18 statt 17), wird in truncateDeviceName wieder entfernt.
+        b.name = String("\x02") + mac;
         tmp[o++] = b;
       }
     } else {
