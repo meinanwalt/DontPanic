@@ -6222,7 +6222,22 @@ void handleEspNowRing() {
           // gruppierten sich zu ' (10)'-Zeilen. Kein Name = MAC uebernehmen,
           // dann greift die GLEICHE Hersteller-Uebersetzung wie bei eigenen
           // Funden (translateMacAddressIfNeeded).
-          if (take) upsertDevice(k, (name && *name) ? name : mac, "BLE", rssi, /*alarmRelevant*/false);
+          // DRAHT-REPARATUR (17.12.26): das ESP-NOW-Paket traegt 'Name' mit
+          // max. 24 Bytes — Sniffys Ersatzname 'Hersteller MAC' wird dabei auf
+          // 23 Zeichen gestutzt ('Espressif 1C:DB:D4:2E:7'). Ein Name mit
+          // Doppelpunkt ist IMMER ein solcher Ersatzname (echte GAP-Namen
+          // enthalten keine ':') — dann bauen wir das Label aus der MAC des
+          // Pakets neu auf (gleicher Algorithmus = identisches Ergebnis, aber
+          // vollstaendig). Abstrich: GAP-Namen mit ':' wuerden ersetzt.
+          if (take) {
+            String lbl = (name && *name) ? String(name) : String(mac);
+            if (lbl.indexOf(':') >= 0) {
+              String mu = toUpperMac(String(mac));
+              String manu = lookupMacOui(mu);
+              lbl = manu.length() ? (manu + " " + mu) : mu;
+            }
+            upsertDevice(k, lbl, "BLE", rssi, /*alarmRelevant*/false);
+          }
         }
       }
       line = nl ? nl + 1 : nullptr;
