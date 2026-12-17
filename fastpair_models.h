@@ -35,7 +35,7 @@ static const FastPairModel kFastPairModels[] = {
   {0x005BC3, "Panasonic RP-HD610N"},
   {0x005E8C, "Method 360 ANC"},
   {0x005EF9, "Ryanair"},
-  {0x006E9D, "WF-C510"},
+  {0x006E9D, "Sony WF-C510"},
   {0x008F7D, "soundcore Glow Mini"},
   {0x00A168, "boAt Airdopes 621"},
   {0x00A2E2, "Bose QC Ultra Earbuds"},
