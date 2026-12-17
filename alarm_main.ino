@@ -5191,6 +5191,59 @@ int batteryPercent() {
 }
 
 // Display-Update mit Geräte-Liste
+// ZWEI-ZEILEN-REGEL (Peters Regel 17.12.26): MAC-Adressen werden NIE
+// gekuerzt — die MAC ist die Identitaet. Passt 'Name MAC' nicht auf eine
+// Zeile (mehr als 25 Zeichen), faechert der Eintrag zu ZWEI Zeilen auf:
+// oben der Name (mit Gruppen-Zahl), unten die MAC komplett. Die Liste
+// zaehlt dann ZEILEN statt Geraete, darum rechnen Hoehe/Platz/Zeilen-
+// budget automatisch richtig. Zeile B traegt ein LEERZEICHEN hinten als
+// Merkmal (laenge 18) — sonst wuerde translateMacAddressIfNeeded() die
+// nackte MAC wieder zum 'Hersteller MAC' ausbauen und den Umbruch
+// rueckgaengig machen.
+static int expandWrappedLabels(DeviceEntry* devs, int n, int maxOut) {
+  static DeviceEntry tmp[27];
+  int o = 0;
+  for (int i = 0; i < n && o < maxOut; i++) {
+    String translated = translateMacAddressIfNeeded(devs[i].name);
+    int macStart = -1;
+    if (translated.length() > 25) {
+      for (int p = 0; p + 17 <= (int)translated.length(); p++) {
+        char c0 = translated.charAt(p);
+        char c2 = (p + 2 < (int)translated.length()) ? translated.charAt(p + 2) : 0;
+        if (((c0 >= '0' && c0 <= '9') || (c0 >= 'A' && c0 <= 'F') || (c0 >= 'a' && c0 <= 'f')) && c2 == ':') {
+          bool ok = true;
+          for (int j = 0; j < 17 && ok; j++) {
+            char c = translated.charAt(p + j);
+            if (j % 3 == 2) ok = (c == ':');
+            else ok = ((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'));
+          }
+          if (ok) { macStart = p; break; }
+        }
+      }
+    }
+    if (macStart >= 0) {
+      String mac = translated.substring(macStart, macStart + 17);
+      String prefix = translated.substring(0, macStart); prefix.trim();
+      String suffix = translated.substring(macStart + 17); suffix.trim();
+      String lineA = prefix;
+      if (suffix.length()) lineA = lineA.length() ? (lineA + " " + suffix) : suffix;
+      if (lineA.length() == 0) lineA = mac + " ";
+      DeviceEntry a = devs[i];
+      a.name = lineA;
+      tmp[o++] = a;
+      if (o < maxOut && lineA != (mac + " ")) {
+        DeviceEntry b = devs[i];
+        b.name = mac + " ";  // Merkmal: laenge 18, translate laesst sie in Ruhe
+        tmp[o++] = b;
+      }
+    } else {
+      tmp[o++] = devs[i];
+    }
+  }
+  for (int i = 0; i < o; i++) devs[i] = tmp[i];
+  return o;
+}
+
 void updateDisplay(){
   uint32_t now = millis();  // Zeitstempel für Logging
   uint16_t bgColor = getBgColor();
@@ -5559,6 +5612,14 @@ void updateDisplay(){
       uint32_t tD = millis();
       getNearestBleDevices(devices, 27, &cachedCount);
       gLastDataMs = millis() - tD;
+      // Zwei-Zeilen-Faecherung (17.12.26): zu lange Name+MAC-Eintraege
+      // werden zu zwei Zeilen — die Liste zaehlt danach Zeilen.
+      static int lastExpanded = -1;
+      cachedCount = expandWrappedLabels(devices, cachedCount, 27);
+      if (cachedCount != lastExpanded) {
+        needsFullRedraw = true;  // Zeilenversatz: sonst Geister an alten Plaetzen
+        lastExpanded = cachedCount;
+      }
       lastDataBuild = now;
     }
     deviceCount = cachedCount;
