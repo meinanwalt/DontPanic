@@ -4737,6 +4737,7 @@ void manageDjiPromiscuousMode() {
 // Passe BLE-Scan-Parameter basierend auf Aktivität an
 void adjustBleScanParams() {
   if (!gScan) return;  // BLE noch nicht initialisiert
+  if (gDjiPromiscuousActive) return;  // Radio-Regel 2 (17.12.26): Fenster frei lassen
   
   uint32_t now = millis();
   
@@ -6628,8 +6629,13 @@ void loop() {
   // ZOMBIELAND-AUSNAHME (16.12.26): ist auch WLAN still (gGridCount == 0),
   // ist die Funkstille ECHT — dann ist das Radio nicht kaputt, sondern die
   // Welt leer. Kein Eingriff, kein Reboot: der Walker regiert dort.
+  // RADIO-REGEL 2 (17.12.26, Peters Einfrier-Serie): auch das DJI-
+  // Promiscuous-Fenster haelt das Radio besetzt. Ein Wächter-Neustart
+  // mitten im Fenster = zwei Protokolle zerren an der Antenne = der
+  // Stack verkeilt sich (Liste friert ein, dann Watchdog-Reset).
   if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000 &&
-      WiFi.scanComplete() != WIFI_SCAN_RUNNING && gGridCount > 0) {
+      WiFi.scanComplete() != WIFI_SCAN_RUNNING && gGridCount > 0 &&
+      !gDjiPromiscuousActive) {
     gLastBleSeenMs = millis();
     if (gBleWatchdogStage == 0) {
       // Stufe 1: Scan-Neustart (billig, hilft bei leichten Ausfaellen)
