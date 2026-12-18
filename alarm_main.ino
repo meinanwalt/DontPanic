@@ -6705,21 +6705,28 @@ void loop() {
   // Promiscuous-Fenster haelt das Radio besetzt. Ein Wächter-Neustart
   // mitten im Fenster = zwei Protokolle zerren an der Antenne = der
   // Stack verkeilt sich (Liste friert ein, dann Watchdog-Reset).
-  // SOFORT-NEUSTART nach DISC_COMPLETE (18.12.26): die Suche meldet Ende,
-  // wir starten sie wieder, sobald das Radio frei ist. Flutbremse 1s.
-  if (gScanEndPendingMs != 0 &&
-      WiFi.scanComplete() != WIFI_SCAN_RUNNING && !gDjiPromiscuousActive) {
+  // SOFORT-NEUSTART (18.12.26, Peters 'Liste schlaft ein'): zwei Ausloeser.
+  // (1) die Suche meldet ihr Ende (DISC_COMPLETE), (2) sie SCHWEIGT >20s —
+  // in einem Raum mit ~60 Sendern ist das der sichere Tod (Radio-Anfassungen
+  // wie WiFi-Scan/DJI-Fenster toeten BLE still, ohne DISC_COMPLETE).
+  // 'die Liste kann sich hoechstens kurz schlafen legen'.
+  bool bleSilentTooLong = (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 20000);
+  if ((gScanEndPendingMs != 0 || bleSilentTooLong) &&
+      WiFi.scanComplete() != WIFI_SCAN_RUNNING && !gDjiPromiscuousActive &&
+      gGridCount > 0) {
     static uint32_t lastScanRestartMs = 0;
     if ((millis() - lastScanRestartMs) > 1000) {
       lastScanRestartMs = millis();
+      bool due = (gScanEndPendingMs != 0);
       gScanEndPendingMs = 0;
-      addLogLine("BLE-SCAN-NEUSTART nach DISC_COMPLETE (reason=" + String(gScanEndReason) + ")");
+      addLogLine(String("BLE-SCAN-NEUSTART ") + (due ? "nach DISC_COMPLETE (reason=" + String(gScanEndReason) + ")" : "nach Stille >20s"));
       if (gScan) {
         gScan->stop();
         gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
         gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
         gScan->start(0, false);
       }
+      gLastBleSeenMs = millis();  // Anti-Flut: naechster Neustart fruehestens in 20s
     }
   }
   if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000 &&
