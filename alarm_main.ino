@@ -227,6 +227,11 @@ static void sosTick() {
 // 'dji' = Promiscuous-Fenster aus. Ohne Reflash testbar.
 static bool gEspNowOff = false;
 static bool gDjiOff = false;
+// LOG-SCHALTER (18.12.26, Peters Production-Frage): im Betrieb ohne USB
+// loggt er NICHT (jede Zeile kostet Speicher-Stueckelung + UART-Zeit).
+// 'log' schaltet um — geht nur per USB, d.h. Logging laeuft nur wenn
+// jemand zuhoert. Reset-Grund + Panic bleiben IMMER sichtbar (Beweis).
+static bool gLogOn = false;
 
 static void handleCaptureDump() {
   static String line;
@@ -257,6 +262,9 @@ static void handleCaptureDump() {
       } else if (line == "dji") {
         gDjiOff = !gDjiOff;  // DJI-Promiscuous-Fenster an/aus
         Serial.println(String("DJISW|") + (gDjiOff ? "off" : "on"));
+      } else if (line == "log") {
+        gLogOn = !gLogOn;  // Logging an/aus (Production: aus)
+        Serial.println(String("LOG|") + (gLogOn ? "on" : "off"));
       }
       line = "";
     } else if (line.length() < 16) {
@@ -1031,7 +1039,7 @@ static int emaGet(const String& key){
 
 // ================== Log (Serial) ==================
 #if DEBUG_SERIAL
-static void addLogLine(const String& s){ Serial.println(s); }
+static void addLogLine(const String& s){ if (gLogOn) Serial.println(s); }
 #endif
 
 // ================== BLE ===========================
@@ -6311,7 +6319,7 @@ void setup() {
   gBootIgnoreUntilMs = millis() + BOOT_IGNORE_AFTER_START_MS;
   
   addLogLine("=== HikeDetect " FIRMWARE_VERSION " ===");
-  addLogLine(String("RESET-GRUND: ") + resetReasonName());
+  Serial.println(String("RESET-GRUND: ") + resetReasonName());  // immer sichtbar
   addLogLine("Build: " FIRMWARE_DATE " by " FIRMWARE_AUTHOR);
   addLogLine("Boot-Zeit: " + String(millis()) + "ms");
 
@@ -6327,7 +6335,7 @@ void setup() {
     addLogLine("WARNUNG: Reset durch Brownout (Spannung zu niedrig)!");
     Serial.println("[RESET] BROWNOUT! (Strom)");
   } else if (reason == ESP_RST_SW) {
-    addLogLine("WARNUNG: Reset durch Software (SW_CPU_RESET)!");
+    Serial.println("WARNUNG: Reset durch Software (SW_CPU_RESET)!");  // immer sichtbar
     Serial.println("[RESET] SW_CPU_RESET (Software)");
   } else if (reason == ESP_RST_PANIC) {
     addLogLine("WARNUNG: Reset durch Panic/Crash!");
