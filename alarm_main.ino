@@ -222,6 +222,12 @@ static void sosTick() {
 }
 
 // USB-Kommando 'dump': gibt den Capture-Puffer aus (non-blocking)
+// SOLO/DJI-SCHALTER (18.12.26, Peters Isolier-Test): per USB-Kommando
+// abschaltbar, um Variablen zu trennen — 'espnow' = Solo (Sniffy stumm),
+// 'dji' = Promiscuous-Fenster aus. Ohne Reflash testbar.
+static bool gEspNowOff = false;
+static bool gDjiOff = false;
+
 static void handleCaptureDump() {
   static String line;
   while (Serial.available() > 0) {
@@ -245,6 +251,12 @@ static void handleCaptureDump() {
       } else if (line == "zombie") {
         gGridForceZombie = !gGridForceZombie;  // Walker-Test (Peter 16.12.26)
         Serial.println(String("ZOMBIE|") + (gGridForceZombie ? "on" : "off"));
+      } else if (line == "espnow") {
+        gEspNowOff = !gEspNowOff;  // Solo-Modus: Sniffy-Empfang wird ignoriert
+        Serial.println(String("ESPNOW|") + (gEspNowOff ? "off" : "on"));
+      } else if (line == "dji") {
+        gDjiOff = !gDjiOff;  // DJI-Promiscuous-Fenster an/aus
+        Serial.println(String("DJISW|") + (gDjiOff ? "off" : "on"));
       }
       line = "";
     } else if (line.length() < 16) {
@@ -4707,6 +4719,15 @@ void processDjiDetection() {
 
 // Aktiviere/Deaktiviere Promiscuous Mode periodisch
 void manageDjiPromiscuousMode() {
+  if (gDjiOff) {
+    if (gDjiPromiscuousActive) {
+      esp_wifi_set_promiscuous_rx_cb(nullptr);
+      esp_wifi_set_promiscuous(false);
+      gDjiPromiscuousActive = false;
+      addLogLine("DJI Promiscuous Mode: DEAKTIVIERT (per Kommando)");
+    }
+    return;
+  }
   uint32_t now = millis();
   
   if (!gDjiPromiscuousActive) {
@@ -6252,7 +6273,7 @@ void handleEspNowRing() {
           // enthalten keine ':') — dann bauen wir das Label aus der MAC des
           // Pakets neu auf (gleicher Algorithmus = identisches Ergebnis, aber
           // vollstaendig). Abstrich: GAP-Namen mit ':' wuerden ersetzt.
-          if (take) {
+          if (take && !gEspNowOff) {  // Solo-Modus (18.12.26)
             String lbl = (name && *name) ? String(name) : String(mac);
             if (lbl.indexOf(':') >= 0) {
               String mu = toUpperMac(String(mac));
@@ -6784,7 +6805,8 @@ void loop() {
     if (millis() - lastTimingLog > 10000) {
       lastTimingLog = millis();
       addLogLine("[TIMING] update=" + String(dt) + "ms data=" + String(gLastDataMs) +
-                 "ms gap=" + String(maxGapMs) + "ms map=" +
+                 "ms gap=" + String(maxGapMs) + "ms ble=" + String((uint32_t)(millis() - gLastBleSeenMs)) +
+                 "ms map=" +
                  String(gActiveDevices.size()) + " heap=" + String(ESP.getFreeHeap()) +
                  " maxblock=" + String(ESP.getMaxAllocHeap()));
       maxGapMs = 0;
