@@ -6848,9 +6848,13 @@ void loop() {
       // Herzschlag: IMMER sichtbar (Pacemaker-Monitor), auch bei gLogOn=false
       Serial.println("[TIMING] update=" + String(dt) + "ms data=" + String(gLastDataMs) +
                  "ms gap=" + String(maxGapMs) + "ms ble=" + String((uint32_t)(millis() - gLastBleSeenMs)) +
-                 "ms full=" + String(gFullRedraws) + " map=" +
+                 "ms full=" + String(gFullRedraws) + " wf=" + String(WiFi.scanComplete()) + " map=" +
                  String(gActiveDevices.size()) + " heap=" + String(ESP.getFreeHeap()) +
                  " maxblock=" + String(ESP.getMaxAllocHeap()));
+      // BLESTATS (18.12.26): NimBLE's eigene Zaehler. Steigen die Duplikate
+      // im Freeze weiter = Pakete kommen an und verhungern im Code. Stehen
+      // sie = Funkstille (Controller/WiFi-Beziehung). Entscheidet die Jagd.
+      Serial.println(String("[BLESTATS] ") + String(gScan ? gScan->getStatsString().c_str() : "-"));
       maxGapMs = 0;
       gFullRedraws = 0;
     }
