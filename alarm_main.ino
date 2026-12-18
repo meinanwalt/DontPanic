@@ -1246,6 +1246,12 @@ static bool isSpecificAppleLabel(const String& s) {
 
 // Prüfe ob String eine MAC-Adresse ist und übersetze sie
 static String translateMacAddressIfNeeded(const String& label) {
+  // SCHNELLSPUR (18.12.26): ohne Doppelpunkt kann es keine MAC sein, und
+  // \x02-Zeilen sind bereits fertig. VORHER kopierte JEHER Aufruf den
+  // String — 54x pro Takt = hunderte Allokationen pro Sekunde, die den Heap
+  // zerbrueseln (Peters Pre-Koma-Serie).
+  if (label.length() == 0 || label.charAt(0) == '\x02') return label;
+  if (label.indexOf(':') < 0) return label;
   // Prüfe ob Label eine MAC-Adresse ist (Format: XX:XX:XX:XX:XX:XX, 17 Zeichen)
   // Auch prüfen ob es mit "BLE" beginnt oder andere Formate hat
   String testLabel = label;
@@ -6764,6 +6770,12 @@ void loop() {
   // Display-Update (alle 500ms für schnellere Erkennung — v1.3.0)
   static uint32_t lastDisplayUpdate = 0;
   if ((int32_t)(now - lastDisplayUpdate) >= 500) {
+    // LUECKEN-FALLE (18.12.26): die echte Zeit zwischen zwei Takt-Flanken.
+    // Ein Hänger von Sekunden laesst update= klein aussehen — die LUECKE
+    // sieht ihn (Peters 'Serial haengt fuer Sekunden, Pre-Koma').
+    static uint32_t maxGapMs = 0;
+    uint32_t gap = (lastDisplayUpdate == 0) ? 0 : (now - lastDisplayUpdate);
+    if (gap > maxGapMs) maxGapMs = gap;
     // STOPPUHR (16.12.26): macht das Display kriechen, sieht man hier.
     uint32_t t0 = millis();
     updateDisplay();
@@ -6771,9 +6783,11 @@ void loop() {
     static uint32_t lastTimingLog = 0;
     if (millis() - lastTimingLog > 10000) {
       lastTimingLog = millis();
-      addLogLine("[TIMING] update=" + String(dt) + "ms data=" + String(gLastDataMs) + "ms map=" +
+      addLogLine("[TIMING] update=" + String(dt) + "ms data=" + String(gLastDataMs) +
+                 "ms gap=" + String(maxGapMs) + "ms map=" +
                  String(gActiveDevices.size()) + " heap=" + String(ESP.getFreeHeap()) +
                  " maxblock=" + String(ESP.getMaxAllocHeap()));
+      maxGapMs = 0;
     }
     lastDisplayUpdate = now;
   }
