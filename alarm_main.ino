@@ -1064,9 +1064,15 @@ static SemaphoreHandle_t gBleSnapMutex = nullptr;
 static std::vector<NimBLEAdvertisedDevice> gBleSnapshot;  // 32 feste Plätze (resize in setup)
 static uint8_t gBleSnapCount = 0;  // belegte Plätze (size() ist immer 32!)
 
+static volatile uint32_t gCbDiscovered = 0;  // Freeze-Forschung 18.12.: JEDES Paket
+static volatile uint32_t gCbResult = 0;      // ... und erst die Wartekette
 class BleSnapCallbacks : public NimBLEScanCallbacks {
+  void onDiscovered(const NimBLEAdvertisedDevice* dev) override {
+    gCbDiscovered++;
+  }
   void onResult(const NimBLEAdvertisedDevice* dev) override {
     if (!dev || !gBleSnapMutex) return;
+    gCbResult++;
     gLastBleSeenMs = millis();  // Scan lebt (Waechter 16.12.26)
     gBleWatchdogStage = 0;
     if (xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(20)) == pdTRUE) {
@@ -6851,10 +6857,10 @@ void loop() {
                  "ms full=" + String(gFullRedraws) + " wf=" + String(WiFi.scanComplete()) + " map=" +
                  String(gActiveDevices.size()) + " heap=" + String(ESP.getFreeHeap()) +
                  " maxblock=" + String(ESP.getMaxAllocHeap()));
-      // BLESTATS (18.12.26): NimBLE's eigene Zaehler. Steigen die Duplikate
-      // im Freeze weiter = Pakete kommen an und verhungern im Code. Stehen
-      // sie = Funkstille (Controller/WiFi-Beziehung). Entscheidet die Jagd.
-      Serial.println(String("[BLESTATS] ") + String(gScan ? gScan->getStatsString().c_str() : "-"));
+      // Freeze-Forschung 18.12.: disc = jedes Paket, res = nach Wartekette.
+      // Freeze mit steigendem disc = Kette verliert; mit stehendem disc =
+      // Funkstille. wf = WiFi-Scan-Zustand (festsitzend = BLE verhungert).
+      Serial.println("[BLECB] disc=" + String(gCbDiscovered) + " res=" + String(gCbResult));
       maxGapMs = 0;
       gFullRedraws = 0;
     }
