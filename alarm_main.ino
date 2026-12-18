@@ -1052,6 +1052,12 @@ static volatile uint32_t gLastBleSeenMs = 0;  // BLE-Scan-Waechter (16.12.26)
 // onScanEnd und die Schleife startet sofort neu (Radio-Regel beachtet).
 static volatile uint32_t gScanEndPendingMs = 0;
 static volatile int gScanEndReason = 0;
+// RADIO-SPERRE (18.12.26, Peters 'zu schnelles switchen'): kein zweiter
+// Radio-Griff (BLE-Neustart, WiFi-Scan-Start, Moduswechsel) innerhalb von
+// 2s nach dem letzten. Zwei Griffe kurz hintereinander reissen das Radio
+// auf und toeten BLE stillschweigend (kein DISC_COMPLETE, nur Stille).
+static uint32_t gRadioLastOpMs = 0;
+static const uint32_t RADIO_COOLDOWN_MS = 2000;
 static uint32_t gLastDataMs = 0;  // Stoppuhr: Datenpfad-Anteil (16.12.26)
 static uint8_t gBleWatchdogStage = 0;  // 0=Neustart versucht, 1=Reboot steht an
 
@@ -4032,6 +4038,8 @@ void maybeStartWifiScan(){
   // RADIO-REGEL 2 (18.12.26): der WiFi-Scan darf das DJI-Fenster nicht
   // ueberrennen — die Kollision verklemmt genau diesen Scan (Freeze-Serie).
   if (gDjiPromiscuousActive) return;
+  // RADIO-SPERRE: auch nicht dicht hinter einem BLE-Neustart (18.12.26)
+  if ((int32_t)(now - gRadioLastOpMs) <= (int32_t)RADIO_COOLDOWN_MS) return;
   
   // Alte Ergebnisse löschen falls vorhanden
   if(st >= 0) {
@@ -4046,6 +4054,7 @@ void maybeStartWifiScan(){
   int scanResult = WiFi.scanNetworks(true, false);
   gLastWifiScanMs = now;
   gWifiScanStartMs = now;  // Zeitpunkt merken für Timeout-Check
+  gRadioLastOpMs = now;    // Radio-Sperre (18.12.26)
   
   // Code -1 bedeutet meist WiFi nicht bereit (z.B. wegen BLE-Konflikt)
   // Das ist OK - wir ignorieren es einfach
@@ -4834,7 +4843,9 @@ void adjustBleScanParams() {
     }
     // Ansonsten: LOW Mode (spart Strom)
     
-    // Wechsle Mode nur wenn nötig
+    // Wechsle Mode nur wenn nötig — und niemals dicht hinter einem anderen
+    // Radio-Griff (Radio-Sperre 18.12.26: 'zu schnelles switchen' toetet BLE).
+    if ((int32_t)(millis() - gRadioLastOpMs) <= (int32_t)RADIO_COOLDOWN_MS) return;
     if (shouldBeHigh && gBleScanMode != BLE_MODE_HIGH) {
       // Wechsel zu HIGH Mode
       if (!gScan) return;  // NULL-Check
@@ -4844,6 +4855,7 @@ void adjustBleScanParams() {
       gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
       gScan->start(0, false);
       gBleScanMode = BLE_MODE_HIGH;
+      gRadioLastOpMs = millis();
       addLogLine("BLE: Wechsel zu HIGH Mode (50% Duty-Cycle, ~50-60 mA)");
     } else if (!shouldBeHigh && gBleScanMode != BLE_MODE_LOW) {
       // Wechsel zu LOW Mode
@@ -4854,6 +4866,7 @@ void adjustBleScanParams() {
       gScan->setWindow(BLE_SCAN_WINDOW_LOW);
       gScan->start(0, false);
       gBleScanMode = BLE_MODE_LOW;
+      gRadioLastOpMs = millis();
       addLogLine("BLE: Wechsel zu LOW Mode (20% Duty-Cycle, ~30-40 mA) - Stromsparend");
     }
   }
@@ -6713,7 +6726,8 @@ void loop() {
   bool bleSilentTooLong = (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 20000);
   if ((gScanEndPendingMs != 0 || bleSilentTooLong) &&
       WiFi.scanComplete() != WIFI_SCAN_RUNNING && !gDjiPromiscuousActive &&
-      gGridCount > 0) {
+      gGridCount > 0 &&
+      (int32_t)(millis() - gRadioLastOpMs) > (int32_t)RADIO_COOLDOWN_MS) {
     static uint32_t lastScanRestartMs = 0;
     if ((millis() - lastScanRestartMs) > 1000) {
       lastScanRestartMs = millis();
@@ -6726,6 +6740,8 @@ void loop() {
         gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
         gScan->start(0, false);
       }
+      gBleScanMode = BLE_MODE_HIGH;  // Marker-Sync: sonst restartet adjust() gleich NOCHMAL
+      gRadioLastOpMs = millis();
       gLastBleSeenMs = millis();  // Anti-Flut: naechster Neustart fruehestens in 20s
     }
   }
@@ -6741,6 +6757,8 @@ void loop() {
       gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
       gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
       gScan->start(0, false);
+      gBleScanMode = BLE_MODE_HIGH;  // Marker-Sync (18.12.26)
+      gRadioLastOpMs = millis();
     } else {
       // Stufe 2 (16.12.26): der Neustart weckt ihn nicht (Peters 'Liste
       // schlaeft ein'). Ein kontrollierter Reboot heilt es IMMER (jedes
