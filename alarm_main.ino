@@ -232,6 +232,7 @@ static bool gDjiOff = false;
 // 'log' schaltet um — geht nur per USB, d.h. Logging laeuft nur wenn
 // jemand zuhoert. Reset-Grund + Panic bleiben IMMER sichtbar (Beweis).
 static bool gLogOn = false;
+static uint32_t gFullRedraws = 0;  // Redraw-Sturmer-Zaehler (18.12.26)
 
 static void handleCaptureDump() {
   static String line;
@@ -5670,6 +5671,7 @@ void updateDisplay(){
       cachedCount = expandWrappedLabels(devices, cachedCount, 27);
       if (cachedCount != lastExpanded) {
         needsFullRedraw = true;  // Zeilenversatz: sonst Geister an alten Plaetzen
+        gFullRedraws++;
         lastExpanded = cachedCount;
       }
       lastDataBuild = now;
@@ -5728,6 +5730,7 @@ void updateDisplay(){
     static int lastLineHeight = -1;
     if (lineHeight != lastLineHeight) {
       needsFullRedraw = true;
+      gFullRedraws++;
       lastLineHeight = lineHeight;
     }
     maxRows = avail / lineHeight;
@@ -6812,12 +6815,14 @@ void loop() {
     static uint32_t lastTimingLog = 0;
     if (millis() - lastTimingLog > 10000) {
       lastTimingLog = millis();
-      addLogLine("[TIMING] update=" + String(dt) + "ms data=" + String(gLastDataMs) +
+      // Herzschlag: IMMER sichtbar (Pacemaker-Monitor), auch bei gLogOn=false
+      Serial.println("[TIMING] update=" + String(dt) + "ms data=" + String(gLastDataMs) +
                  "ms gap=" + String(maxGapMs) + "ms ble=" + String((uint32_t)(millis() - gLastBleSeenMs)) +
-                 "ms map=" +
+                 "ms full=" + String(gFullRedraws) + " map=" +
                  String(gActiveDevices.size()) + " heap=" + String(ESP.getFreeHeap()) +
                  " maxblock=" + String(ESP.getMaxAllocHeap()));
       maxGapMs = 0;
+      gFullRedraws = 0;
     }
     lastDisplayUpdate = now;
   }
