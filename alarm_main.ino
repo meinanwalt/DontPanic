@@ -4818,64 +4818,14 @@ void manageDjiPromiscuousMode() {
 }
 
 // ================== Adaptive BLE Scanning =================
-
-// Passe BLE-Scan-Parameter basierend auf Aktivität an
+// AUFGERAEUMT (18.12.26): die ganze Modus-Maschine war tot — shouldBeHigh
+// war immer true ('IMMER HIGH - wir wollen alles sehen!'), und jeder
+// Neustart-Pfad setzte den Marker inzwischen selbst. Uebrig blieb nur die
+// Gefahr: ein Moduswechsel mitten im laufenden Scan (stop/delay/start) war
+// einer der Doppelgriffe, die BLE still toeteten. Wir laufen IMMER HIGH;
+// der Wechsel passiert nur ueber restartBleScan().
 void adjustBleScanParams() {
-  if (!gScan) return;  // BLE noch nicht initialisiert
-  if (gDjiPromiscuousActive) return;  // Radio-Regel 2 (17.12.26): Fenster frei lassen
-  
-  uint32_t now = millis();
-  
-  // Prüfe regelmäßig (alle 10 Sekunden) die Aktivität
-  if ((int32_t)(now - gBleActivityCheckMs) >= (int32_t)BLE_ACTIVITY_CHECK_INTERVAL_MS) {
-    gBleActivityCheckMs = now;
-    
-    // Berechne Paket-Rate seit letzter Prüfung
-    uint32_t packetsSinceLastCheck = gBleSeenTotal - gBlePacketsLastCheck;
-    gBlePacketsLastCheck = gBleSeenTotal;
-    
-    // Berechne Zeit seit letzter Aktivität
-    uint32_t timeSinceActivity = now - gBleLastActivityMs;
-    
-    // Entscheide ob HIGH oder LOW Mode
-    bool shouldBeHigh = true;  // IMMER HIGH - wir wollen alles sehen!
-    
-    if (timeSinceActivity < BLE_ACTIVITY_THRESHOLD_MS) {
-      // Kürzlich Aktivität → HIGH Mode
-      shouldBeHigh = true;
-    } else if (packetsSinceLastCheck >= BLE_MIN_PACKETS_FOR_HIGH) {
-      // Genug Pakete in letzter Zeit → HIGH Mode
-      shouldBeHigh = true;
-    }
-    // Ansonsten: LOW Mode (spart Strom)
-    
-    // Wechsle Mode nur wenn nötig — und niemals dicht hinter einem anderen
-    // Radio-Griff (Radio-Sperre 18.12.26: 'zu schnelles switchen' toetet BLE).
-    if ((int32_t)(millis() - gRadioLastOpMs) <= (int32_t)RADIO_COOLDOWN_MS) return;
-    if (shouldBeHigh && gBleScanMode != BLE_MODE_HIGH) {
-      // Wechsel zu HIGH Mode
-      if (!gScan) return;  // NULL-Check
-      gScan->stop();
-      delay(50);  // Kurz warten
-      gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
-      gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
-      gScan->start(0, false);
-      gBleScanMode = BLE_MODE_HIGH;
-      gRadioLastOpMs = millis();
-      addLogLine("BLE: Wechsel zu HIGH Mode (50% Duty-Cycle, ~50-60 mA)");
-    } else if (!shouldBeHigh && gBleScanMode != BLE_MODE_LOW) {
-      // Wechsel zu LOW Mode
-      if (!gScan) return;  // NULL-Check
-      gScan->stop();
-      delay(50);  // Kurz warten
-      gScan->setInterval(BLE_SCAN_INTERVAL_LOW);
-      gScan->setWindow(BLE_SCAN_WINDOW_LOW);
-      gScan->start(0, false);
-      gBleScanMode = BLE_MODE_LOW;
-      gRadioLastOpMs = millis();
-      addLogLine("BLE: Wechsel zu LOW Mode (20% Duty-Cycle, ~30-40 mA) - Stromsparend");
-    }
-  }
+  // leer auf Absicht: siehe Kommentar
 }
 
 // ================== LD1020 Sensor-Auswertung =================
@@ -6541,7 +6491,25 @@ void setup() {
   addLogLine("Start-Modus: " + String(gMode == MODE_LEARN ? "LEARN" : "ARMED"));
 }
 
-// ================== Main Loop =================
+// SCAN-KEEPER (18.12.26, Code-Aufraeumen): EINE Stelle fuer 'BLE-Scan neu'.
+// Vorher steckte die Sequenz (stop/set/start + Marker + Sperren) dreimal im
+// Code, und jeder Pfad vergass etwas anderes (der Waechter den Marker, das
+// Stille-Schild die Sperre...) — genau daraus wurden die Doppelgriffe, die
+// BLE still toeteten. Hier ist alles IMMER zusammen.
+void restartBleScan(const String& reason) {
+  addLogLine(String("BLE-SCAN-NEUSTART ") + reason);
+  if (gScan) {
+    gScan->stop();
+    gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
+    gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
+    gScan->start(0, false);
+  }
+  gBleScanMode = BLE_MODE_HIGH;   // Marker-Sync: sonst startet adjust() doppelt
+  gRadioLastOpMs = millis();      // Radio-Sperre: kein zweiter Griff in 2s
+  gLastBleSeenMs = millis();      // Anti-Flut fuer die Stille-Uhr
+}
+
+// ================== Main Loop ==================
 
 // ================== Thermal Throttle Check ==================
 // FIX: Prüft interne ESP32-Temperatur und reduziert Radios bei Hitze
@@ -6556,8 +6524,11 @@ void checkThermal() {
   if (!gThermalThrottled && temp >= THERMAL_TEMP_WARN) {
     // Throttle aktivieren
     gThermalThrottled = true;
-    gBleScanMode = BLE_MODE_LOW;  // BLE auf LOW zwingen
-    addLogLine("THERMAL: Throttle AKTIV (" + String(temp, 1) + "°C) — BLE LOW, DJI/WiFi pausiert");
+    // AUFGERAEUMT (18.12.26): frueher stand hier 'gBleScanMode = BLE_MODE_LOW'
+    // + 'BLE LOW, DJI/WiFi pausiert' — beides stimmte nicht (der Marker wurde
+    // nie umgesetzt, pausiert wurde nichts). Ehrlich: nur die Anzeige faerbt
+    // sich mit (getBgColor -> THERMAL_GRAY_WARN).
+    addLogLine("THERMAL: ueber 60°C (" + String(temp, 1) + ") — Anzeige waermt sich mit");
     
     if (temp >= THERMAL_TEMP_CRITICAL) {
       gThermalCritical = true;
@@ -6743,22 +6714,10 @@ void loop() {
       WiFi.scanComplete() != WIFI_SCAN_RUNNING && !gDjiPromiscuousActive &&
       gGridCount > 0 &&
       (int32_t)(millis() - gRadioLastOpMs) > (int32_t)RADIO_COOLDOWN_MS) {
-    static uint32_t lastScanRestartMs = 0;
-    if ((millis() - lastScanRestartMs) > 1000) {
-      lastScanRestartMs = millis();
-      bool due = (gScanEndPendingMs != 0);
-      gScanEndPendingMs = 0;
-      addLogLine(String("BLE-SCAN-NEUSTART ") + (due ? "nach DISC_COMPLETE (reason=" + String(gScanEndReason) + ")" : "nach Stille >7s"));
-      if (gScan) {
-        gScan->stop();
-        gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
-        gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
-        gScan->start(0, false);
-      }
-      gBleScanMode = BLE_MODE_HIGH;  // Marker-Sync: sonst restartet adjust() gleich NOCHMAL
-      gRadioLastOpMs = millis();
-      gLastBleSeenMs = millis();  // Anti-Flut: naechster Neustart fruehestens in 20s
-    }
+    bool due = (gScanEndPendingMs != 0);
+    gScanEndPendingMs = 0;
+    restartBleScan(due ? ("nach DISC_COMPLETE (reason=" + String(gScanEndReason) + ")")
+                       : String("nach Stille >7s"));
   }
   if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000 &&
       WiFi.scanComplete() != WIFI_SCAN_RUNNING && gGridCount > 0 &&
@@ -6767,13 +6726,7 @@ void loop() {
     if (gBleWatchdogStage == 0) {
       // Stufe 1: Scan-Neustart (billig, hilft bei leichten Ausfaellen)
       gBleWatchdogStage = 1;
-      addLogLine("BLE-WATCHDOG: kein BLE seit 120s — Scan neu gestartet");
-      gScan->stop();
-      gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
-      gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
-      gScan->start(0, false);
-      gBleScanMode = BLE_MODE_HIGH;  // Marker-Sync (18.12.26)
-      gRadioLastOpMs = millis();
+      restartBleScan("nach 120s Stille (Waechter Stufe 1)");
     } else {
       // Stufe 2 (16.12.26): der Neustart weckt ihn nicht (Peters 'Liste
       // schlaeft ein'). Ein kontrollierter Reboot heilt es IMMER (jedes
