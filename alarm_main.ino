@@ -233,6 +233,12 @@ static bool gDjiOff = false;
 // jemand zuhoert. Reset-Grund + Panic bleiben IMMER sichtbar (Beweis).
 static bool gLogOn = false;
 static uint32_t gFullRedraws = 0;  // Redraw-Sturmer-Zaehler (18.12.26)
+// DRAW-PROBE (18.12.26): wieviele Zeilen landen WIRKLICH auf dem Schirm,
+// und wieviele sind leer (= unsichtbar)? Entscheidet 'haengt der Stream
+// oder das Zeichnen?'.
+static int gDrawRows = 0, gDrawEmpty = 0;
+static String gDrawFirst = "";
+static int gDrawYMin = -1, gDrawYMax = 0, gDrawStartY = 0, gDrawMaxRows = 0;
 
 static void handleCaptureDump() {
   static String line;
@@ -5783,6 +5789,7 @@ void updateDisplay(){
     maxRows = avail / lineHeight;
     if (maxRows < 1) maxRows = 1;
     if (maxRows > 27) maxRows = 27;
+    gDrawStartY = startY; gDrawMaxRows = maxRows;
   }
 
   // Optimiertes Update: Nur geänderte Zeilen neu zeichnen (reduziert Flackern)
@@ -5857,6 +5864,11 @@ void updateDisplay(){
         if (isCriticalLabel(displayName) || isCriticalLabel(deviceName)) {
           deviceTextColor = ST77XX_RED;
         }
+        gDrawRows++;
+        if (displayName.length() == 0) gDrawEmpty++;
+        if (gDrawFirst.length() == 0 && displayName.length() > 0) gDrawFirst = displayName;
+        gDrawYMin = (gDrawYMin < 0) ? yPos : (yPos < gDrawYMin ? yPos : gDrawYMin);
+        gDrawYMax = yPos > gDrawYMax ? yPos : gDrawYMax;
         tft.setTextColor(deviceTextColor, bgColor);
         tft.setCursor(5, yPos);
         tft.print(displayName);
@@ -6723,7 +6735,10 @@ void loop() {
   // in einem Raum mit ~60 Sendern ist das der sichere Tod (Radio-Anfassungen
   // wie WiFi-Scan/DJI-Fenster toeten BLE still, ohne DISC_COMPLETE).
   // 'die Liste kann sich hoechstens kurz schlafen legen'.
-  bool bleSilentTooLong = (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 20000);
+  // 7s (18.12.26, Peters 'Bild haengt dann kommt ein Redraw'): 20s Frieren
+  // fuehlte sich wie 'haengt' an. In einem Raum mit ~60 Sendern ist 7s
+  // Stille der sichere Tod — der Anti-Flut-Ruecksetzer begrenzt die Neustarts.
+  bool bleSilentTooLong = (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 7000);
   if ((gScanEndPendingMs != 0 || bleSilentTooLong) &&
       WiFi.scanComplete() != WIFI_SCAN_RUNNING && !gDjiPromiscuousActive &&
       gGridCount > 0 &&
@@ -6733,7 +6748,7 @@ void loop() {
       lastScanRestartMs = millis();
       bool due = (gScanEndPendingMs != 0);
       gScanEndPendingMs = 0;
-      addLogLine(String("BLE-SCAN-NEUSTART ") + (due ? "nach DISC_COMPLETE (reason=" + String(gScanEndReason) + ")" : "nach Stille >20s"));
+      addLogLine(String("BLE-SCAN-NEUSTART ") + (due ? "nach DISC_COMPLETE (reason=" + String(gScanEndReason) + ")" : "nach Stille >7s"));
       if (gScan) {
         gScan->stop();
         gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
@@ -6901,6 +6916,11 @@ void loop() {
       // Freeze mit steigendem disc = Kette verliert; mit stehendem disc =
       // Funkstille. wf = WiFi-Scan-Zustand (festsitzend = BLE verhungert).
       Serial.println("[BLECB] disc=" + String(gCbDiscovered) + " res=" + String(gCbResult));
+      Serial.println("[DRAW] rows=" + String(gDrawRows) + " empty=" + String(gDrawEmpty) +
+                     " first='" + gDrawFirst + "' y=" + String(gDrawYMin) + ".." + String(gDrawYMax) +
+                     " startY=" + String(gDrawStartY) + " maxRows=" + String(gDrawMaxRows));
+      gDrawRows = 0; gDrawEmpty = 0; gDrawFirst = "";
+      gDrawYMin = -1; gDrawYMax = 0;
       maxGapMs = 0;
       gFullRedraws = 0;
     }
