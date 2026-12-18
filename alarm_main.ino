@@ -4029,6 +4029,9 @@ void maybeStartWifiScan(){
     // Scan läuft noch - nicht starten
     return;
   }
+  // RADIO-REGEL 2 (18.12.26): der WiFi-Scan darf das DJI-Fenster nicht
+  // ueberrennen — die Kollision verklemmt genau diesen Scan (Freeze-Serie).
+  if (gDjiPromiscuousActive) return;
   
   // Alte Ergebnisse löschen falls vorhanden
   if(st >= 0) {
@@ -4082,13 +4085,25 @@ void handleWifiScanResults(){
   int n = WiFi.scanComplete();
   uint32_t now = millis();
   
-  // Timeout-Check: Wenn Scan länger als 10 Sekunden läuft, abbrechen
+  // Timeout-Check: Wenn Scan länger als 10 Sekunden läuft, abbrechen.
+  // ZAHNE (18.12.26, Peters Freeze-Serie): scanDelete() loescht nur die
+  // ERGEBNISSE — der Treiber scannt weiter, scanComplete() bleibt RUNNING,
+  // das Radio bleibt besetzt, BLE verhungert, und die Radio-Regel blockiert
+  // jede Heilung (BLE-Neustart wartet auf 'WiFi fertig' = nie). Zusatz:
+  // der alte Code setzte gWifiScanStartMs=0, damit konnte der Timeout nie
+  // wieder ausloesen — einmal verklemmt, bis zum Reset. Jetzt:
+  // esp_wifi_scan_stop() = echter Abbruch im Treiber + wieder bewaffnen.
   if (n == WIFI_SCAN_RUNNING && gWifiScanStartMs > 0) {
     uint32_t scanDuration = now - gWifiScanStartMs;
     if (scanDuration > 10000) {  // 10 Sekunden Timeout
-      addLogLine("WiFi Scan TIMEOUT nach " + String(scanDuration) + "ms - abbrechen");
+      addLogLine("WiFi Scan TIMEOUT nach " + String(scanDuration) + "ms - hart abbrechen");
+      esp_wifi_scan_stop();
       WiFi.scanDelete();
-      gWifiScanStartMs = 0;
+      if (WiFi.scanComplete() == WIFI_SCAN_RUNNING) {
+        gWifiScanStartMs = now;  // Abbruch hat nicht gegriffen: in 10s erneut
+      } else {
+        gWifiScanStartMs = 0;
+      }
       return;
     }
   }
