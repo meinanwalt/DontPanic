@@ -1046,6 +1046,12 @@ static void addLogLine(const String& s){ if (gLogOn) Serial.println(s); }
 // ================== BLE ===========================
 NimBLEScan* gScan=nullptr;
 static volatile uint32_t gLastBleSeenMs = 0;  // BLE-Scan-Waechter (16.12.26)
+// SOFORT-NEUSTART (18.12.26, Peters 'Liste schlaft ein'): BLE_GAP_EVENT_
+// DISC_COMPLETE beendet die Suche (Radio-Vorrang WiFi & co) — NimBLE startet
+// sie NICHT wieder. Vorher merkte es erst der 120s-Waechter. Jetzt flaggt
+// onScanEnd und die Schleife startet sofort neu (Radio-Regel beachtet).
+static volatile uint32_t gScanEndPendingMs = 0;
+static volatile int gScanEndReason = 0;
 static uint32_t gLastDataMs = 0;  // Stoppuhr: Datenpfad-Anteil (16.12.26)
 static uint8_t gBleWatchdogStage = 0;  // 0=Neustart versucht, 1=Reboot steht an
 
@@ -1084,6 +1090,13 @@ class BleSnapCallbacks : public NimBLEScanCallbacks {
       }
       xSemaphoreGive(gBleSnapMutex);
     }
+  }
+  // Die Suche wurde beendet (DISC_COMPLETE) — oft stillschweigend durch
+  // Radio-Vorrang. Nur flaggen (Laeuft im BLE-Task!), der Neustart selbst
+  // passiert in loop() mit Radio-Regel.
+  void onScanEnd(const NimBLEScanResults& scanResults, int reason) override {
+    gScanEndReason = reason;
+    gScanEndPendingMs = millis();
   }
 };
 static BleSnapCallbacks gBleSnapCb;
@@ -6671,6 +6684,23 @@ void loop() {
   // Promiscuous-Fenster haelt das Radio besetzt. Ein Wächter-Neustart
   // mitten im Fenster = zwei Protokolle zerren an der Antenne = der
   // Stack verkeilt sich (Liste friert ein, dann Watchdog-Reset).
+  // SOFORT-NEUSTART nach DISC_COMPLETE (18.12.26): die Suche meldet Ende,
+  // wir starten sie wieder, sobald das Radio frei ist. Flutbremse 1s.
+  if (gScanEndPendingMs != 0 &&
+      WiFi.scanComplete() != WIFI_SCAN_RUNNING && !gDjiPromiscuousActive) {
+    static uint32_t lastScanRestartMs = 0;
+    if ((millis() - lastScanRestartMs) > 1000) {
+      lastScanRestartMs = millis();
+      gScanEndPendingMs = 0;
+      addLogLine("BLE-SCAN-NEUSTART nach DISC_COMPLETE (reason=" + String(gScanEndReason) + ")");
+      if (gScan) {
+        gScan->stop();
+        gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
+        gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
+        gScan->start(0, false);
+      }
+    }
+  }
   if (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 120000 &&
       WiFi.scanComplete() != WIFI_SCAN_RUNNING && gGridCount > 0 &&
       !gDjiPromiscuousActive) {
