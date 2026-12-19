@@ -6762,7 +6762,10 @@ void loop() {
     if (dNow != sLastDisc) {
       sLastDisc = dNow;
       sDiscStillMs = millis();
-    } else if (sDiscStillMs != 0 && (millis() - sDiscStillMs) > 10000 && gGridCount > 0) {
+    } else if (sDiscStillMs != 0 && (millis() - sDiscStillMs) > 10000 && gCbDiscovered > 0) {
+      // NICHT gGridCount: der Zombie LEERT die Liste, und eine leere Liste
+      // wuerde den Waechter abschalten (Fressfeind schaltet seine Wache aus).
+      // Es reicht: seit Boot gab es JE Paket — dann ist Stille = Zombie.
       restartBleScan("CB-ZOMBIE (disc still 10s)");
       sDiscStillMs = millis();
     }
