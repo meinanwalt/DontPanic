@@ -239,6 +239,7 @@ static uint32_t gFullRedraws = 0;  // Redraw-Sturmer-Zaehler (18.12.26)
 static int gDrawRows = 0, gDrawEmpty = 0;
 static String gDrawFirst = "";
 static int gDrawYMin = -1, gDrawYMax = 0, gDrawStartY = 0, gDrawMaxRows = 0;
+static int gBuildGet = -1, gBuildExp = -1;  // Nahtsonde: getNearest vs expandWrapped
 
 static void handleCaptureDump() {
   static String line;
@@ -385,8 +386,14 @@ static void piezoUpdate() {
 }
 uint32_t gAlarmBlinkMs = 0;
 uint32_t gAlarmStartedMs = 0;
+// ALARM-RUHE (18.12.26, Peters 'Anzeige haengt'): nach einem Alarm 60s keine
+// neuen Ausloeser. Sonst kippt das Layout alle paar Sekunden (7s Auto-Reset
+// + sofortiger Re-Trigger durch Uhr/Radar/DJI) — die Liste wirkte 'gehaengt',
+// weil sie dauernd zwischen drei Layouts (startY 68/92/247) sprang.
+static uint32_t gAlarmCooldownUntilMs = 0;
+static bool gAlarmCooling(uint32_t now){ return (int32_t)(now - gAlarmCooldownUntilMs) < 0; }
 const uint32_t ALARM_BLINK_PERIOD_MS = 250;
-const uint32_t ALARM_AUTO_RESET_MS   = 7000;  // Alarm-Auto-Reset nach 7 Sekunden
+const uint32_t ALARM_AUTO_RESET_MS   = 20000;  // 20s (18.12.26): 7s liess das Layout alle paar Sekunden kippen
 bool gLedState = false;
 
 String gLastAlarmInfo;
@@ -3996,6 +4003,7 @@ static void handleBleDevice(const NimBLEAdvertisedDevice* adv) {
   // nur noch MAC-Whitelist + Mute; die Label-Whitelist bleibt fuer LEARN
   // und die Diagnose erhalten.
   if (gMode == MODE_ARMED
+      && !gAlarmCooling(millis())
       && alarmRelevant
       && !inWhitelist(mac)
       && !isDeviceMuted(label)
@@ -4756,7 +4764,7 @@ void processDjiDetection() {
       }
       
       // Trigger Alarm falls RSSI über Schwelle
-      if (alarmRelevant && !gAlarmActive && gMode == MODE_ARMED) {
+      if (alarmRelevant && !gAlarmActive && gMode == MODE_ARMED && !gAlarmCooling(now)) {
         gAlarmActive = true;
         gAlarmStartedMs = now;
         gCriticalAlarm = false;  // DJI = orangener Alarm
@@ -4940,7 +4948,7 @@ void checkLd1020Sensor() {
       if (gLd1020ConsecHits >= LD1020_MIN_CONSEC_HITS && 
           movementDuration >= LD1020_MIN_MOVEMENT_MS &&
           continuousDuration >= LD1020_MIN_CONTINUOUS_MS &&
-          !gAlarmActive) {
+          !gAlarmActive && !gAlarmCooling(now)) {
         if (gMode == MODE_ARMED) {
           // Alarm auslösen
           gLastAlarmInfo = "LD1020 (Radar/Licht)";
@@ -5339,6 +5347,11 @@ void updateDisplay(){
   bool radarOnlyChange = (currentModeStr != lastModeStr) &&
                          currentModeStr.startsWith("DontPanic") &&
                          lastModeStr.startsWith("DontPanic");
+  if (gAlarmActive != lastAlarmState || gMode != lastMode) {
+    Serial.println("[STATE] alarm=" + String(gAlarmActive ? 1 : 0) + " md=" + String((int)gMode) +
+                   " src='" + gLastAlarmInfo + "' mac='" + gLastAlarmMac +
+                   "' rssi=" + String(gLastAlarmRssi));
+  }
   bool needsFullRedraw = (bgColor != lastBgColor) || (gAlarmActive != lastAlarmState) || 
                          (gMode != lastMode) || ((currentModeStr != lastModeStr) && !radarOnlyChange);
   
@@ -5668,10 +5681,12 @@ void updateDisplay(){
       uint32_t tD = millis();
       getNearestBleDevices(devices, 27, &cachedCount);
       gLastDataMs = millis() - tD;
+      gBuildGet = cachedCount;
       // Zwei-Zeilen-Faecherung (17.12.26): zu lange Name+MAC-Eintraege
       // werden zu zwei Zeilen — die Liste zaehlt danach Zeilen.
       static int lastExpanded = -1;
       cachedCount = expandWrappedLabels(devices, cachedCount, 27);
+      gBuildExp = cachedCount;
       if (cachedCount != lastExpanded) {
         needsFullRedraw = true;  // Zeilenversatz: sonst Geister an alten Plaetzen
         gFullRedraws++;
@@ -6827,6 +6842,7 @@ void loop() {
   uint32_t alarmHoldMs = gCriticalAlarm ? (2 * ALARM_AUTO_RESET_MS) : ALARM_AUTO_RESET_MS;
   if (gAlarmActive && (int32_t)(now - gAlarmStartedMs) >= (int32_t)alarmHoldMs) {
     gAlarmActive = false;
+    gAlarmCooldownUntilMs = now + 60000;  // Ruhe-Phase: 60s kein neuer Ausloeser
     gCriticalAlarm = false;
     gLastAlarmInfo = "";
     gLastAlarmMac = "";
@@ -6871,7 +6887,9 @@ void loop() {
       Serial.println("[BLECB] disc=" + String(gCbDiscovered) + " res=" + String(gCbResult));
       Serial.println("[DRAW] rows=" + String(gDrawRows) + " empty=" + String(gDrawEmpty) +
                      " first='" + gDrawFirst + "' y=" + String(gDrawYMin) + ".." + String(gDrawYMax) +
-                     " startY=" + String(gDrawStartY) + " maxRows=" + String(gDrawMaxRows));
+                     " startY=" + String(gDrawStartY) + " maxRows=" + String(gDrawMaxRows) +
+                     " get=" + String(gBuildGet) + " exp=" + String(gBuildExp) +
+                     " al=" + String(gAlarmActive ? 1 : 0) + " md=" + String((int)gMode));
       gDrawRows = 0; gDrawEmpty = 0; gDrawFirst = "";
       gDrawYMin = -1; gDrawYMax = 0;
       maxGapMs = 0;
