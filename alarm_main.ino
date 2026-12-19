@@ -240,6 +240,8 @@ static int gDrawRows = 0, gDrawEmpty = 0;
 static String gDrawFirst = "";
 static int gDrawYMin = -1, gDrawYMax = 0, gDrawStartY = 0, gDrawMaxRows = 0;
 static int gBuildGet = -1, gBuildExp = -1;  // Nahtsonde: getNearest vs expandWrapped
+static String gTopSig = "";   // Sortier-Signatur: bewegt sich die Reihenfolge?
+static int gPartRows = 0;     // partiell gezeichnete Zeilen
 
 static void handleCaptureDump() {
   static String line;
@@ -5687,6 +5689,11 @@ void updateDisplay(){
       static int lastExpanded = -1;
       cachedCount = expandWrappedLabels(devices, cachedCount, 27);
       gBuildExp = cachedCount;
+      // Sortier-Signatur: erste drei RSSI — bewegen sie sich?
+      gTopSig = "";
+      for (int s = 0; s < 3 && s < cachedCount; s++) {
+        gTopSig += String(devices[s].rssi) + ",";
+      }
       if (cachedCount != lastExpanded) {
         needsFullRedraw = true;  // Zeilenversatz: sonst Geister an alten Plaetzen
         gFullRedraws++;
@@ -5722,8 +5729,11 @@ void updateDisplay(){
         devicesChanged = true;
         break;
       }
-      // RSSI nur bei größeren Änderungen (mehr als 3 dB Unterschied)
-      if (abs(devices[i].rssi - lastDevices[i].rssi) > 3) {
+      // RSSI-Schwelle 3->1 dB (18.12.26, Peters 'in realitaet ist da immer
+      // etwas movement'): die echte Bewegung ist +/-1-2dB, die 3dB-Regel
+      // schluckte sie = die Liste wirkte 'eingefroren'. Digitale Haptik:
+      // die Liste soll atmen.
+      if (abs(devices[i].rssi - lastDevices[i].rssi) > 1) {
         devicesChanged = true;
         break;
       }
@@ -5889,7 +5899,7 @@ void updateDisplay(){
           // den Namen — die Erkennung war blind, das laengere alte '(13)' blieb
           // als Geist stehen. Darum: count mitvergleichen.
           if (currentName != lastName || devices[i].count != lastDevices[i].count ||
-              abs(currentRssi - lastRssi) > 3) {
+              abs(currentRssi - lastRssi) > 1) {  // 1dB (18.12.): die Liste soll atmen
             // Zeile hat sich geändert - lösche und neu zeichnen
             tft.fillRect(0, yPos, 170, lineHeight, bgColor);
             needsUpdate = true;
@@ -5898,6 +5908,7 @@ void updateDisplay(){
         
         // Zeichne Zeile neu wenn nötig
         if (needsUpdate && i < deviceCount && i < maxRows) {
+          gPartRows++;
           String originalName = devices[i].name;
         if (originalName.c_str() == nullptr) originalName = String("");  // nie ohne Puffer
           String deviceName = translateMacAddressIfNeeded(devices[i].name);
@@ -6889,7 +6900,9 @@ void loop() {
                      " first='" + gDrawFirst + "' y=" + String(gDrawYMin) + ".." + String(gDrawYMax) +
                      " startY=" + String(gDrawStartY) + " maxRows=" + String(gDrawMaxRows) +
                      " get=" + String(gBuildGet) + " exp=" + String(gBuildExp) +
-                     " al=" + String(gAlarmActive ? 1 : 0) + " md=" + String((int)gMode));
+                     " al=" + String(gAlarmActive ? 1 : 0) + " md=" + String((int)gMode) +
+                     " part=" + String(gPartRows) + " top=" + gTopSig);
+      gPartRows = 0;
       gDrawRows = 0; gDrawEmpty = 0; gDrawFirst = "";
       gDrawYMin = -1; gDrawYMax = 0;
       maxGapMs = 0;
