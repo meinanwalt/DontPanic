@@ -241,7 +241,12 @@ static String gDrawFirst = "";
 static int gDrawYMin = -1, gDrawYMax = 0, gDrawStartY = 0, gDrawMaxRows = 0;
 static int gBuildGet = -1, gBuildExp = -1;  // Nahtsonde: getNearest vs expandWrapped
 static String gTopSig = "";   // Sortier-Signatur: bewegt sich die Reihenfolge?
+static uint32_t gBuildTicks = 0;  // Bremse: wie oft neu gebaut?
 static int gPartRows = 0;     // partiell gezeichnete Zeilen
+
+// RUHE-MODUS (18.12.26): USB 'calm' — alle drei Alarm-Ausloeser stumm,
+// nur die Liste laeuft (Schwebebetrieb zum Ueberblick-Holen).
+static bool gCalmMode = false;
 
 static void handleCaptureDump() {
   static String line;
@@ -272,6 +277,9 @@ static void handleCaptureDump() {
       } else if (line == "dji") {
         gDjiOff = !gDjiOff;  // DJI-Promiscuous-Fenster an/aus
         Serial.println(String("DJISW|") + (gDjiOff ? "off" : "on"));
+      } else if (line == "calm") {
+        gCalmMode = !gCalmMode;  // RUHE-Modus (18.12.): alle Alarme stumm, nur Liste
+        Serial.println(gCalmMode ? "CALM|on (alle Alarme stumm, nur Liste)" : "CALM|off");
       } else if (line == "log") {
         gLogOn = !gLogOn;  // Logging an/aus (Production: aus)
         Serial.println(String("LOG|") + (gLogOn ? "on" : "off"));
@@ -393,7 +401,10 @@ uint32_t gAlarmStartedMs = 0;
 // + sofortiger Re-Trigger durch Uhr/Radar/DJI) — die Liste wirkte 'gehaengt',
 // weil sie dauernd zwischen drei Layouts (startY 68/92/247) sprang.
 static uint32_t gAlarmCooldownUntilMs = 0;
-static bool gAlarmCooling(uint32_t now){ return (int32_t)(now - gAlarmCooldownUntilMs) < 0; }
+// RUHE-MODUS (18.12.26, Peters Ueberblick-Wunsch): USB 'calm' schaltet ALLE
+// drei Ausloeser (Person/DJI/LD1020) ueber diese eine Stelle stumm — nur die
+// Liste bleibt. Schwebebetrieb: laeuft sie dann sauber, ist der Kern gesund.
+static bool gAlarmCooling(uint32_t now){ return gCalmMode || (int32_t)(now - gAlarmCooldownUntilMs) < 0; }
 const uint32_t ALARM_BLINK_PERIOD_MS = 250;
 const uint32_t ALARM_AUTO_RESET_MS   = 20000;  // 20s (18.12.26): 7s liess das Layout alle paar Sekunden kippen
 bool gLedState = false;
@@ -1087,6 +1098,8 @@ static uint8_t gBleSnapCount = 0;  // belegte Plätze (size() ist immer 32!)
 
 static volatile uint32_t gCbDiscovered = 0;  // Freeze-Forschung 18.12.: JEDES Paket
 static volatile uint32_t gCbResult = 0;      // ... und erst die Wartekette
+static volatile uint32_t gSnapDrops = 0;     // Fang-Code: still geschluckte Pakete
+static volatile uint32_t gSwapFails = 0;     // Tausch versagte (Mutex)
 class BleSnapCallbacks : public NimBLEScanCallbacks {
   void onDiscovered(const NimBLEAdvertisedDevice* dev) override {
     gCbDiscovered++;
@@ -1113,6 +1126,7 @@ class BleSnapCallbacks : public NimBLEScanCallbacks {
           gBleSnapCount++;
         } catch (...) {
           // Kein Platz in diesem Moment: diese Zeile fehlt, das Geraet lebt.
+          gSnapDrops++;  // 18.12.: vorher STILL — genau so 'fror' die Karte ein
         }
       }
       xSemaphoreGive(gBleSnapMutex);
@@ -5684,6 +5698,7 @@ void updateDisplay(){
       getNearestBleDevices(devices, 27, &cachedCount);
       gLastDataMs = millis() - tD;
       gBuildGet = cachedCount;
+      gBuildTicks++;  // 18.12.: laeuft die Bremse ueberhaupt?
       // Zwei-Zeilen-Faecherung (17.12.26): zu lange Name+MAC-Eintraege
       // werden zu zwei Zeilen — die Liste zaehlt danach Zeilen.
       static int lastExpanded = -1;
@@ -6736,6 +6751,22 @@ void loop() {
   // fuehlte sich wie 'haengt' an. In einem Raum mit ~60 Sendern ist 7s
   // Stille der sichere Tod — der Anti-Flut-Ruecksetzer begrenzt die Neustarts.
   bool bleSilentTooLong = (gLastBleSeenMs != 0 && (millis() - gLastBleSeenMs) > 7000);
+  // CB-ZOMBIE-Waechter (18.12.26, 'nur noch 5 / nach Reset dreimal so lange'):
+  // die Suche laeuft, liefert aber keine Pakete mehr (disc/res eingefroren).
+  // gLastBleSeenMs war der FALSCHER Sensor: Sniffys ESP-NOW zieht dieselbe Uhr
+  // auf — der Waechter sah 'gesund' waehrend der eigene Scan tot war. WIRKLICHE
+  // Augen: der disc-Zaehler. Steht er 10s still, ist der Scan ein Zombie.
+  {
+    static uint32_t sLastDisc = 0, sDiscStillMs = 0;
+    uint32_t dNow = gCbDiscovered;
+    if (dNow != sLastDisc) {
+      sLastDisc = dNow;
+      sDiscStillMs = millis();
+    } else if (sDiscStillMs != 0 && (millis() - sDiscStillMs) > 10000 && gGridCount > 0) {
+      restartBleScan("CB-ZOMBIE (disc still 10s)");
+      sDiscStillMs = millis();
+    }
+  }
   if ((gScanEndPendingMs != 0 || bleSilentTooLong) &&
       WiFi.scanComplete() != WIFI_SCAN_RUNNING && !gDjiPromiscuousActive &&
       gGridCount > 0 &&
@@ -6787,13 +6818,23 @@ void loop() {
       if (localSnap.capacity() < 32) localSnap.resize(32);  // Kaserne: feste Plätze
       // KEIN clear() — die 32 Plätze bleiben bewohnt, damit die Zuweisung im
       // Callback alte Puffer wiederverwendet (Kasernen-Prinzip, PANIC 15.12.26).
+      bool swapped = false;
       if (gBleSnapMutex &&
           xSemaphoreTake(gBleSnapMutex, pdMS_TO_TICKS(50)) == pdTRUE) {
         localSnap.swap(gBleSnapshot);
         xSemaphoreGive(gBleSnapMutex);
+        swapped = true;
+      } else {
+        gSwapFails++;  // 18.12.: Sonde
       }
-      int count = (int)gBleSnapCount;  // Zähler reist mit dem Swap
-      gBleSnapCount = 0;
+      // ZAehler NUR beim echten Tausch mitnehmen (18.12.): vorher wurde er auch
+      // ohne Tausch zurueckgesetzt — die Pakete des nicht-getauschten Snapshots
+      // waren dann ZAEHLERLOS und gingen verloren.
+      int count = 0;
+      if (swapped) {
+        count = (int)gBleSnapCount;
+        gBleSnapCount = 0;
+      }
       
       // Debug: Logge BLE-Status gelegentlich
       static uint32_t lastBleStatusLog = 0;
@@ -6901,7 +6942,9 @@ void loop() {
                      " startY=" + String(gDrawStartY) + " maxRows=" + String(gDrawMaxRows) +
                      " get=" + String(gBuildGet) + " exp=" + String(gBuildExp) +
                      " al=" + String(gAlarmActive ? 1 : 0) + " md=" + String((int)gMode) +
-                     " part=" + String(gPartRows) + " top=" + gTopSig);
+                     " part=" + String(gPartRows) + " top=" + gTopSig +
+                     " drops=" + String(gSnapDrops) + " swapfail=" + String(gSwapFails) +
+                     " build=" + String(gBuildTicks));
       gPartRows = 0;
       gDrawRows = 0; gDrawEmpty = 0; gDrawFirst = "";
       gDrawYMin = -1; gDrawYMax = 0;
