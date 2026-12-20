@@ -1100,6 +1100,8 @@ static volatile uint32_t gCbDiscovered = 0;  // Freeze-Forschung 18.12.: JEDES P
 static volatile uint32_t gCbResult = 0;      // ... und erst die Wartekette
 static volatile uint32_t gSnapDrops = 0;     // Fang-Code: still geschluckte Pakete
 static volatile uint32_t gSwapFails = 0;     // Tausch versagte (Mutex)
+static volatile uint32_t gCbzFires = 0;      // CB-ZOMBIE-Waechter: Feuer
+static volatile uint32_t gCbzLevel = 0;      // 0=ruhig 1/2=Neustart 3=Reboot
 class BleSnapCallbacks : public NimBLEScanCallbacks {
   void onDiscovered(const NimBLEAdvertisedDevice* dev) override {
     gCbDiscovered++;
@@ -6766,8 +6768,24 @@ void loop() {
       // NICHT gGridCount: der Zombie LEERT die Liste, und eine leere Liste
       // wuerde den Waechter abschalten (Fressfeind schaltet seine Wache aus).
       // Es reicht: seit Boot gab es JE Paket — dann ist Stille = Zombie.
-      restartBleScan("CB-ZOMBIE (disc still 10s)");
-      sDiscStillMs = millis();
+      //
+      // LEITER (20.12.26, Peters Reset-Nacht): ein Scan-Neustart reicht NICHT —
+      // der Zombie steckt tiefer (NimBLE/Controller), nur Strom hilft wirklich.
+      // Also: Neustart -> zweiter Versuch -> kontrollierter Reboot. SICHTBAR
+      // (direktes Serial, addLogLine ist stumm): sonst denkt man 'Wache 0 Feuer'.
+      static uint32_t sZombieFires = 0;
+      sZombieFires++;
+      gCbzFires = sZombieFires;
+      if (sZombieFires <= 2) {
+        gCbzLevel = sZombieFires;
+        restartBleScan("CB-ZOMBIE (disc still 10s) #" + String(sZombieFires));
+        sDiscStillMs = millis();
+      } else {
+        gCbzLevel = 3;
+        Serial.println("CBZ-REBOOT: Scan tot trotz 2 Neustarten (disc still 10s) — kontrollierter Reboot");
+        delay(300);
+        esp_restart();
+      }
     }
   }
   if ((gScanEndPendingMs != 0 || bleSilentTooLong) &&
@@ -6931,7 +6949,8 @@ void loop() {
     if (millis() - lastTimingLog > 10000) {
       lastTimingLog = millis();
       // Herzschlag: IMMER sichtbar (Pacemaker-Monitor), auch bei gLogOn=false
-      Serial.println("[TIMING] update=" + String(dt) + "ms data=" + String(gLastDataMs) +
+      Serial.println("[TIMING] update=" + String(dt) + "ms cbz=" + String(gCbzFires) +
+                     " esc=" + String(gCbzLevel) + " data=" + String(gLastDataMs) +
                  "ms gap=" + String(maxGapMs) + "ms ble=" + String((uint32_t)(millis() - gLastBleSeenMs)) +
                  "ms full=" + String(gFullRedraws) + " wf=" + String(WiFi.scanComplete()) + " map=" +
                  String(gActiveDevices.size()) + " heap=" + String(ESP.getFreeHeap()) +
