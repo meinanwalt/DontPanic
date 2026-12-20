@@ -6782,7 +6782,14 @@ void loop() {
         sDiscStillMs = millis();
       } else {
         gCbzLevel = 3;
+        // TODESANZEIGE (20.12.26): was war gerade los? Ohne das raten wir ewig.
         Serial.println("CBZ-REBOOT: Scan tot trotz 2 Neustarten (disc still 10s) — kontrollierter Reboot");
+        Serial.println("CBZ-CTX up=" + String(millis() / 1000) + "s wfLast=" +
+                       String(gLastWifiScanMs ? (int)((millis() - gLastWifiScanMs) / 1000) : -1) +
+                       "s djiLast=" + String(gDjiLastActivationMs ? (int)((millis() - gDjiLastActivationMs) / 1000) : -1) +
+                       "s djiAct=" + String(gDjiPromiscuousActive ? 1 : 0) +
+                       " heap=" + String(ESP.getFreeHeap()) + " map=" + String((int)gGridCount) +
+                       " ble=" + String(gLastBleSeenMs ? (int)(millis() - gLastBleSeenMs) : -1));
         delay(300);
         esp_restart();
       }
