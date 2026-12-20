@@ -1101,6 +1101,7 @@ static volatile uint32_t gCbResult = 0;      // ... und erst die Wartekette
 static volatile uint32_t gSnapDrops = 0;     // Fang-Code: still geschluckte Pakete
 static volatile uint32_t gSwapFails = 0;     // Tausch versagte (Mutex)
 static volatile uint32_t gCbzFires = 0;      // CB-ZOMBIE-Waechter: Feuer
+static uint32_t gDjiWindows = 0;             // DJI-Fenster gesamt (Korrelation)
 static volatile uint32_t gCbzLevel = 0;      // 0=ruhig 1/2=Neustart 3=Reboot
 class BleSnapCallbacks : public NimBLEScanCallbacks {
   void onDiscovered(const NimBLEAdvertisedDevice* dev) override {
@@ -4823,8 +4824,15 @@ void manageDjiPromiscuousMode() {
       if (scanStatus != WIFI_SCAN_RUNNING) {
         // WiFi-Scan läuft nicht - kann Promiscuous Mode aktivieren
         esp_wifi_set_channel(DJI_CHANNEL, WIFI_SECOND_CHAN_NONE);
+        // SERIELLES RADIO (20.12.26, Peters 'seriell ohne stress' + Todesfaelle
+        // CBZ-CTX: jeder Zombie starb 3-9s nach einem DJI-Fenster): vorher den
+        // BLE-Scan SAUBER stoppen — zwei Besitzer am Funk = der Scan stirbt.
+        if (gScan && gScan->isScanning()) {
+          gScan->stop();
+        }
         esp_wifi_set_promiscuous(true);
         esp_wifi_set_promiscuous_rx_cb(djiWifiSniffer);
+        gDjiWindows++;
         gDjiPromiscuousActive = true;
         gDjiPromiscuousStartMs = now;
         gDjiLastActivationMs = now;
@@ -4839,6 +4847,7 @@ void manageDjiPromiscuousMode() {
       esp_wifi_set_promiscuous(false);
       gDjiPromiscuousActive = false;
       addLogLine("DJI Promiscuous Mode: DEAKTIVIERT");
+      restartBleScan("nach DJI-Fenster (seriell)");
     }
   }
 }
@@ -6788,6 +6797,7 @@ void loop() {
                        String(gLastWifiScanMs ? (int)((millis() - gLastWifiScanMs) / 1000) : -1) +
                        "s djiLast=" + String(gDjiLastActivationMs ? (int)((millis() - gDjiLastActivationMs) / 1000) : -1) +
                        "s djiAct=" + String(gDjiPromiscuousActive ? 1 : 0) +
+                       " djiN=" + String(gDjiWindows) +
                        " heap=" + String(ESP.getFreeHeap()) + " map=" + String((int)gGridCount) +
                        " ble=" + String(gLastBleSeenMs ? (int)(millis() - gLastBleSeenMs) : -1));
         delay(300);
