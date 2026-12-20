@@ -226,7 +226,9 @@ static void sosTick() {
 // abschaltbar, um Variablen zu trennen — 'espnow' = Solo (Sniffy stumm),
 // 'dji' = Promiscuous-Fenster aus. Ohne Reflash testbar.
 static bool gEspNowOff = false;
-static bool gDjiOff = false;
+static bool gDjiOff = true;  // A/B-TEST 20.12.26: Fenster DEFAULT AUS (RAM vergisst den
+                             // Schalter bei jedem Reboot — der Test brach sich selbst).
+                             // Nach dem Test wieder false.
 // LOG-SCHALTER (18.12.26, Peters Production-Frage): im Betrieb ohne USB
 // loggt er NICHT (jede Zeile kostet Speicher-Stueckelung + UART-Zeit).
 // 'log' schaltet um — geht nur per USB, d.h. Logging laeuft nur wenn
@@ -6543,6 +6545,33 @@ void setup() {
   addLogLine("Start-Modus: " + String(gMode == MODE_LEARN ? "LEARN" : "ARMED"));
 }
 
+// RADIO-REINIT (20.12.26, Leiter-Stufe 3): der Zombie sitzt UNTER NimBLE —
+// ein Scan-Neustart ist sauber (stop() raeumt sogar die Wartekette) und heilt
+// TROTZDEM nicht: der Controller liefert danach 2 Pakete und schweigt wieder.
+// Also nimmt diese Stufe den ganzen Funk-Controller neu vom Strom (NimBLE
+// deinit/init), ohne das Geraet zu rebooten. Reboot bleibt die letzte Stufe.
+void bleRadioReinit() {
+  Serial.println("CBZ-REINIT: Funk-Controller komplett neu (Stufe 3, ohne Reboot)");
+  if (gScan) { gScan->stop(); }
+  NimBLEDevice::deinit(true);
+  delay(150);
+  NimBLEDevice::init("");
+  gScan = NimBLEDevice::getScan();
+  if (gScan) {
+    gScan->setInterval(BLE_SCAN_INTERVAL_HIGH);
+    gScan->setWindow(BLE_SCAN_WINDOW_HIGH);
+    gScan->setActiveScan(BLE_ACTIVE_SCAN);
+    gScan->setDuplicateFilter(!BLE_WANT_DUPES);
+    if (!gBleSnapMutex) gBleSnapMutex = xSemaphoreCreateMutex();
+    gScan->setScanCallbacks(&gBleSnapCb, true);
+    gScan->setMaxResults(0);
+    gScan->start(0, false);
+  }
+  gBleScanMode = BLE_MODE_HIGH;
+  gRadioLastOpMs = millis();
+  gLastBleSeenMs = millis();
+}
+
 // SCAN-KEEPER (18.12.26, Code-Aufraeumen): EINE Stelle fuer 'BLE-Scan neu'.
 // Vorher steckte die Sequenz (stop/set/start + Marker + Sperren) dreimal im
 // Code, und jeder Pfad vergass etwas anderes (der Waechter den Marker, das
@@ -6789,10 +6818,15 @@ void loop() {
         gCbzLevel = sZombieFires;
         restartBleScan("CB-ZOMBIE (disc still 10s) #" + String(sZombieFires));
         sDiscStillMs = millis();
-      } else {
+      } else if (sZombieFires == 3) {
+        // Stufe 3 (20.12.): Funk-Controller neu — heilt hoffentlich ohne Reboot
         gCbzLevel = 3;
+        bleRadioReinit();
+        sDiscStillMs = millis();
+      } else {
+        gCbzLevel = 4;
         // TODESANZEIGE (20.12.26): was war gerade los? Ohne das raten wir ewig.
-        Serial.println("CBZ-REBOOT: Scan tot trotz 2 Neustarten (disc still 10s) — kontrollierter Reboot");
+        Serial.println("CBZ-REBOOT: Scan tot trotz 2 Neustarten + Reinit (disc still 10s) — kontrollierter Reboot");
         Serial.println("CBZ-CTX up=" + String(millis() / 1000) + "s wfLast=" +
                        String(gLastWifiScanMs ? (int)((millis() - gLastWifiScanMs) / 1000) : -1) +
                        "s djiLast=" + String(gDjiLastActivationMs ? (int)((millis() - gDjiLastActivationMs) / 1000) : -1) +
