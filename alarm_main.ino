@@ -6551,9 +6551,21 @@ void setup() {
 // Also nimmt diese Stufe den ganzen Funk-Controller neu vom Strom (NimBLE
 // deinit/init), ohne das Geraet zu rebooten. Reboot bleibt die letzte Stufe.
 void bleRadioReinit() {
-  Serial.println("CBZ-REINIT: Funk-Controller komplett neu (Stufe 3, ohne Reboot)");
+  Serial.println("CBZ-REINIT: Funk-KOMPLETT neu - BT+WiFi+ESP-NOW (Stufe 3, ohne Reboot)");
   if (gScan) { gScan->stop(); }
   NimBLEDevice::deinit(true);
+  // AUCH DIE WIFI-SEITE (21.12.26): Stufe-3-Beweis aus dem Log — der Zombie
+  // ueberlebt den kompletten NimBLE-Neuaufbau, nur ein ganzer Reboot heilt.
+  // Also sitzt er in der GETEILTEN Funkschicht (WiFi/ESP-NOW/Koexistenz).
+  // Diese Stufe waescht jetzt ALLES: BT + WiFi-Stack + ESP-NOW, wie im Setup.
+  esp_now_deinit();
+  esp_wifi_stop();
+  delay(250);
+  esp_wifi_start();          // STA-Modus bleibt gesetzt
+  esp_wifi_disconnect();     // analog zu WiFi.disconnect() im Setup
+  if (esp_now_init() == ESP_OK) {
+    esp_now_register_recv_cb(onEspNowRecv);
+  }
   delay(150);
   NimBLEDevice::init("");
   gScan = NimBLEDevice::getScan();
