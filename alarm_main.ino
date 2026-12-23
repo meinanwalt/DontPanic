@@ -6844,6 +6844,8 @@ void loop() {
                        "s djiLast=" + String(gDjiLastActivationMs ? (int)((millis() - gDjiLastActivationMs) / 1000) : -1) +
                        "s djiAct=" + String(gDjiPromiscuousActive ? 1 : 0) +
                        " djiN=" + String(gDjiWindows) +
+                       " libev=" + String(gScan ? gScan->getGapEvts() : 0) +
+                       " disc=" + String(gCbDiscovered) +
                        " iv=" + String(gScan ? gScan->getInterval() : 0) +
                        " win=" + String(gScan ? gScan->getWindow() : 0) +
                        " scan=" + String(gScan && gScan->isScanning() ? 1 : 0) +
