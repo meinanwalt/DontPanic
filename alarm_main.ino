@@ -6845,6 +6845,8 @@ void loop() {
                        "s djiAct=" + String(gDjiPromiscuousActive ? 1 : 0) +
                        " djiN=" + String(gDjiWindows) +
                        " libev=" + String(gScan ? gScan->getGapEvts() : 0) +
+                       " liveev=" + String(NimBLEDevice::getScan() ? NimBLEDevice::getScan()->getGapEvts() : 0) +
+                       " gScan=" + String((unsigned)(uintptr_t)gScan, HEX) +
                        " disc=" + String(gCbDiscovered) +
                        " iv=" + String(gScan ? gScan->getInterval() : 0) +
                        " win=" + String(gScan ? gScan->getWindow() : 0) +
